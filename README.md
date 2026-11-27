@@ -5,10 +5,10 @@
   <a href="https://revolut.me/zoleebb"><img src="assets/branding/revolut-support.svg" alt="Revolut-me támogatás" height="36"></a>
 </p>
 
-Otthoni energiaáramlás-kijelző a **Waveshare ESP32-P4-WIFI6-Touch-LCD-10.1 (1280×800)**
-panelhez, külön **Waveshare 4B Slave (720×720)** firmware-rel. A napelem, a ház,
-a hálózat és az akkumulátor pillanatnyi adatait, energiaútjait és statisztikáit
-mutatja, nappali és éjszakai megjelenéssel.
+Otthoni energiaáramlás-kijelző a **Waveshare ESP32-P4-WIFI6-Touch-LCD-10.1-EN (Master, SKU 33150, 1280×800)**
+panelhez, külön **Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (Slave, SKU 31416, 720×720)**
+firmware-rel. A napelem, a ház, a hálózat és az akkumulátor pillanatnyi adatait,
+energiaútjait és statisztikáit mutatja, nappali és éjszakai megjelenéssel.
 
 Adatfogadás: **MQTT, HTTP POST, közvetlen Loxone, Közvetlen inverter vagy Bluetooth Slave**.
 A beállítás, frissítés és diagnosztika helyi webfelületen érhető el.
