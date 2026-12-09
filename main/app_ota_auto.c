@@ -381,9 +381,13 @@ static char *download_text(const char *url, size_t limit, ota_trace_t *trace)
     return text;
 }
 
-static esp_err_t install_release(const app_ota_release_t *release,
-                                 const esp_partition_t *target,
-                                 const uint8_t expected[32], ota_trace_t *trace)
+/* A nagyobb flash-írási keret külön marad a manifest és a helyi
+ * alkalmazásleíró élettartamától; a tényleges keretet a két build méri. */
+static esp_err_t __attribute__((noinline)) install_release(
+    const app_ota_release_t *release,
+    const esp_partition_t *target,
+    const uint8_t expected[32],
+    ota_trace_t *trace)
 {
     trace->received = 0;
     trace->total = release->size;
@@ -562,7 +566,9 @@ done:
     return result;
 }
 
-static bool matches_sha256(const char *text, const uint8_t expected[32])
+/* A hash-kontextus ne növelje az OTA állapotgép és a flash-írás közös
+ * veremkeretét: a lista ellenőrzése lezárul, mielőtt a kép letöltése indul. */
+static bool __attribute__((noinline)) matches_sha256(const char *text, const uint8_t expected[32])
 {
     uint8_t actual[32];
     mbedtls_sha256_context hash;
@@ -573,6 +579,15 @@ static bool matches_sha256(const char *text, const uint8_t expected[32])
               memcmp(actual, expected, sizeof(actual)) == 0;
     mbedtls_sha256_free(&hash);
     return ok;
+}
+
+/* A partícióleíróra csak az előzetes rollback-ellenőrzés alatt van szükség. */
+static bool __attribute__((noinline)) was_rolled_back(const char *tag)
+{
+    const esp_partition_t *invalid = esp_ota_get_last_invalid_partition();
+    esp_app_desc_t invalid_desc;
+    return invalid && esp_ota_get_partition_description(invalid, &invalid_desc) == ESP_OK &&
+           !memcmp(invalid_desc.version, tag, strlen(tag) + 1);
 }
 
 /* Külön hívható lépés, hogy a teljes letöltés/aktiválás hibautai tesztelhetők legyenek. */
@@ -646,10 +661,7 @@ static void check_release(void)
         return;
     }
     /* Visszagörgetett verziót nem próbálunk minden éjjel újratelepíteni. */
-    const esp_partition_t *invalid = esp_ota_get_last_invalid_partition();
-    esp_app_desc_t invalid_desc;
-    if (invalid && esp_ota_get_partition_description(invalid, &invalid_desc) == ESP_OK &&
-        !memcmp(invalid_desc.version, release.tag, strlen(release.tag) + 1))
+    if (was_rolled_back(release.tag))
     {
         app_events_add(APP_EVENT_WARNING,
                        "Automatikus frissítés: %s korábban visszaállítva, kihagyva.",
