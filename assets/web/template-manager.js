@@ -86,14 +86,14 @@ function drawStoredPreview(canvas,bitmap){
 if(typeof document!=='undefined'){
  const message=document.getElementById('message'),list=document.getElementById('list'),fileInput=document.getElementById('zip'),check=document.getElementById('check'),install=document.getElementById('install');
  /* Három külön visszajelzés: a ZIP-telepítés a gombok alatt, a telepített
-  * témák műveletei a lista fölött, a GitHubos frissítés a saját szakaszában. */
+  * témák műveletei a lista fölött, a online frissítés a saját szakaszában. */
  const installMessage=document.getElementById('install-message')||message;
  let activeMessage=message;
  let selected=null,verified=null,images=new Map(),generation=0,busy=false,energyDisabled=false,updateMap=new Map();
  /* A frissítési táblázat gombjai: a zár feloldásakor ezeket is engedni kell. */
  let updateRowButtons=[];
  /* Az előnézetek SD-ről olvasása lassú (eszközön 30-60 másodperc); amíg tart, a
-  * telepítés és a GitHubos frissítés gombjai zárva maradnak, hogy a két
+  * telepítés és a online frissítés gombjai zárva maradnak, hogy a két
   * SD/hálózati munka ne akadjon össze.
   *
   * A zár a haladást figyeli, nem fix időt: minden betöltött előnézet kitolja a
@@ -169,7 +169,7 @@ if(typeof document!=='undefined'){
    info.append(title,caption,actions);article.append(holder,info);list.append(article);
    loadThumb(t,holder);
   }
-  /* Az előnézetek még töltenek: a telepítés és a GitHubos frissítés zárva. */
+  /* Az előnézetek még töltenek: a telepítés és a online frissítés zárva. */
   thumbWatch();lock(busy);
  }
  function lock(value,bar){busy=value;if(bar)activeMessage=bar;list.inert=value;list.setAttribute('aria-busy',String(value));message.className=activeMessage===message&&value?'working':'';installMessage.className=activeMessage===installMessage&&value?'working':'';
@@ -194,7 +194,7 @@ if(typeof document!=='undefined'){
  check.onclick=async()=>{if(!selected||busy)return;const file=selected;verified=null;lock(true,installMessage);installMessage.textContent='Az eszköz ellenőrzi a ZIP-et, telepítés nélkül…';
   try{const r=await fetch('/api/templates/validate',{method:'POST',headers:{'X-Zolee-Template':'1'},body:file});if(!r.ok)throw Error(await r.text());const report=await r.json();installMessage.textContent=report.message+' · v'+report.version+' · '+(report.decoded_image_bytes/1048576).toFixed(2)+' MiB';install.textContent=report.updating?'3. Meglévő téma frissítése':'3. Telepítés';if(report.valid&&report.installable&&file===selected)verified=file;}catch(e){installMessage.textContent=e.message;}finally{lock(false);}};
  install.onclick=async()=>{if(selected&&verified===selected){const file=selected;const updating=install.textContent.includes('frissítése');if(updating&&!confirm('A meglévő téma új csomaggal frissül. Folytatod?'))return;verified=null;await action('/api/templates/install',file,installMessage);lock(false);}};
- /* Gyári témák frissítése a GitHubról: az eszköz tölti le, a böngésző csak állapotot kér. */
+ /* Gyári témák frissítése a zolee.hu-ról: az eszköz tölti le, a böngésző csak állapotot kér. */
  const updateCheck=document.getElementById('update-check'),updateAll=document.getElementById('update-all'),updateMessage=document.getElementById('update-message'),updateList=document.getElementById('update-list');
  let updatePoll=null;
  function renderUpdates(state){
@@ -234,7 +234,7 @@ if(typeof document!=='undefined'){
  /* Régebbi/egyszerűsített oldalon (és a tesztkörnyezetben) a frissítési rész hiányozhat.
   * Oldalbetöltéskor nincs plusz kérés: az állapot csak a gomb megnyomására töltődik. */
  if(updateCheck&&updateAll&&updateList&&updateMessage){
-  updateCheck.onclick=()=>{renderUpdates({state:'checking',message:'Ellenőrzés a GitHubon…',items:[]});
+  updateCheck.onclick=()=>{renderUpdates({state:'checking',message:'Ellenőrzés a zolee.hu-n…',items:[]});
    updateRequest('/api/templates/updates/check');};
   updateAll.onclick=()=>startUpdate('all');
  }

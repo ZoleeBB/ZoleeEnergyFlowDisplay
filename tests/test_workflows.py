@@ -76,6 +76,19 @@ class WorkflowContractTests(unittest.TestCase):
                          for s in j.get('steps', []) if s.get('uses') == 'actions/download-artifact@v4']
             self.assertEqual([s['with']['name'] for s in downloads], ['zolee-firmware-${{ github.sha }}'])
 
+    def test_only_stable_completed_releases_dispatch_the_optional_website_mirror(self):
+        for name in ['release-main.yml', 'release-manual.yml']:
+            with self.subTest(workflow=name):
+                steps = self.flows[name]['jobs']['publish']['steps']
+                mirror = steps[-1]
+                self.assertIn('tools/release/', steps[-2]['run'])
+                self.assertEqual(mirror['env']['GH_TOKEN'], '${{ secrets.ZOLEE_OTA_DISPATCH_TOKEN }}')
+                command = mirror['run']
+                self.assertIn('-f product=energy-flow -f tag="$RELEASE_TAG"', command)
+                self.assertIn('firmware-mirror.yml --repo ZoleeBB/ZoleeHU --ref main', command)
+                self.assertIn('Preview asset publication remains GitHub-only.', command)
+                self.assertIn('::warning::', command)
+
     def test_lighting_render_and_memory_checks_remain_without_upload(self):
         steps = self.shared['jobs']['ui-preview']['steps']
         self.assertFalse(any(s.get('uses') == 'actions/upload-artifact@v4' for s in steps))

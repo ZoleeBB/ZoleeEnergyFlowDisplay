@@ -64,7 +64,7 @@ static const char app_settings_page[] =
 " }\n"
 " if(fields[0][0]==='ota.auto_update'){\n"
 "  const hint=document.createElement('p');hint.className='hint';\n"
-"  hint.textContent='Napváltáskor ellenőrzi a ZoleeBB/ZoleeEnergyFlowDisplay legújabb stabil GitHub-release-ét. Újabb verzió esetén mentés után automatikusan frissít és újraindul. Internetelérés és Wi-Fi szükséges, Slave módban is. A sablonokat nem írja felül. Alapból kikapcsolva.';\n"
+"  hint.textContent='Napváltáskor ellenőrzi a zolee.hu legújabb stabil firmware-kiadását. Újabb verzió esetén mentés után automatikusan frissít és újraindul. Internetelérés és Wi-Fi szükséges, Slave módban is. A sablonokat nem írja felül. Alapból kikapcsolva.';\n"
 "  section.append(hint);\n"
 " }\n"
 " if(fields[0][0]==='wifi.ssid'){\n"

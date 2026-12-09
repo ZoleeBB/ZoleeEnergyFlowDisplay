@@ -172,7 +172,8 @@ static esp_app_desc_t running_desc = {.version = "v2.0.0",
 static esp_partition_t partition = {.size = 8388608};
 static unsigned char image[800], written[800];
 static size_t written_size;
-static char metadata[1500], sums[200];
+static char metadata[1500], legacy_metadata[1500], sums[200];
+static unsigned primary_requests, github_requests;
 static int begins, aborts, ends, saves, boots, restarts, requests;
 static int fail_request, open_error, http_status;
 /* Tartós kapcsolódási hiba: az újrapróbálkozás sem talál működő kapcsolatot. */
@@ -212,10 +213,17 @@ esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t *co
     c->request = requests;
     if (requests == fail_request && http_status)
         c->status = http_status;
-    if (!strcmp(config->url, APP_OTA_RELEASE_API))
+    if (!strcmp(config->url, APP_OTA_HOST_API))
     {
+        ++primary_requests;
         c->body = (void *)metadata;
         c->size = strlen(metadata);
+    }
+    else if (!strcmp(config->url, APP_OTA_RELEASE_API))
+    {
+        ++github_requests;
+        c->body = (void *)legacy_metadata;
+        c->size = strlen(legacy_metadata);
     }
     else if (strstr(config->url, "SHA256SUMS.txt"))
     {
@@ -468,6 +476,7 @@ static void reset(void)
 {
     begins = aborts = ends = saves = boots = restarts = requests = 0;
     written_size = 0;
+    primary_requests = github_requests = 0;
     fail_request = open_error = http_status = expire_request = 0;
     fail_repeat = false;
     header_error = read_error = fail_begin = fail_write = fail_boot = false;
@@ -494,8 +503,8 @@ static void reset(void)
     for (unsigned i = 0; i < 32; i++)
         snprintf(sums + i * 2, 3, "%02x", hash[i]);
     strcat(sums, "  ZoleeEnergyFlowDisplay-v3.0.0-ota.bin\n");
-    snprintf(metadata,
-             sizeof(metadata),
+    snprintf(legacy_metadata,
+             sizeof(legacy_metadata),
              "{\"tag_name\":\"v3.0.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":"
              "\"ZoleeEnergyFlowDisplay-v3.0.0-ota.bin\",\"size\":800,\"state\":\"uploaded\","
              "\"browser_download_url\":\"" APP_OTA_RELEASE_BASE
@@ -503,6 +512,26 @@ static void reset(void)
              "ZoleeEnergyFlowDisplay-v3.0.0-ota.bin\"},{\"name\":\"SHA256SUMS.txt\",\"size\":100,"
              "\"state\":\"uploaded\",\"browser_download_url\":\"" APP_OTA_RELEASE_BASE
              "v3.0.0/SHA256SUMS.txt\"}]}");
+    char image_digest[65], sums_digest[65];
+    memcpy(image_digest, sums, 64);
+    image_digest[64] = 0;
+    mbedtls_sha256_init(&ctx);
+    assert(!mbedtls_sha256_starts(&ctx, 0));
+    assert(!mbedtls_sha256_update(&ctx, (const uint8_t *)sums, strlen(sums)));
+    assert(!mbedtls_sha256_finish(&ctx, hash));
+    mbedtls_sha256_free(&ctx);
+    for (unsigned i = 0; i < 32; i++)
+        snprintf(sums_digest + i * 2, 3, "%02x", hash[i]);
+    snprintf(metadata,
+             sizeof(metadata),
+             "{\"schema_version\":1,\"tag_name\":\"v3.0.0\",\"draft\":false,"
+             "\"prerelease\":false,\"assets\":[{\"name\":\"ZoleeEnergyFlowDisplay-v3.0.0-ota.bin\","
+             "\"size\":800,\"state\":\"uploaded\",\"digest\":\"sha256:%s\","
+             "\"browser_download_url\":\"" APP_OTA_HOST_BASE
+             "v3.0.0/ZoleeEnergyFlowDisplay-v3.0.0-ota.bin\"},{\"name\":\"SHA256SUMS.txt\","
+             "\"size\":%u,\"state\":\"uploaded\",\"digest\":\"sha256:%s\","
+             "\"browser_download_url\":\"" APP_OTA_HOST_BASE "v3.0.0/SHA256SUMS.txt\"}]}",
+             image_digest, (unsigned)strlen(sums), sums_digest);
 }
 
 static unsigned background_calls, background_last;
@@ -682,10 +711,32 @@ int main(void)
     assert(begins == 1 && ends == 1 && saves == 1 && boots == 1 && restarts == 1 &&
            written_size == 800 && !aborts);
     assert(!memcmp(written, image, 800));
+    assert(primary_requests == 1 && github_requests == 0);
     assert(strstr(logs, "szakasz: release") && strstr(logs, "szakasz: SHA256-lista"));
     assert(strstr(logs, "szakasz: firmware") && strstr(logs, "800/800 B"));
     assert(strstr(logs, "szakasz: SHA256") && strstr(logs, "szakasz: képellenőrzés"));
     assert(strstr(logs, "szakasz: statisztika") && strstr(logs, "szakasz: aktiválás"));
+    reset();
+    fail_request = 1;
+    http_status = 404;
+    check_release();
+    assert(primary_requests == 1 && github_requests == 1 && boots == 1 && restarts == 1);
+    reset();
+    fail_request = 1;
+    http_status = 403;
+    check_release();
+    assert(primary_requests == 1 && github_requests == 0 && !boots);
+    reset();
+    /* A saját manifest nem irányíthat át GitHubra vagy másik kiszolgálóra. */
+    redirect_target = APP_OTA_RELEASE_API;
+    check_release();
+    assert(primary_requests == 1 && github_requests == 0 && !boots);
+    reset();
+    /* A SHA256-lista külön egyezik a manifesttel, nem csak a binárissal. */
+    char *checksum_digest = strstr(strstr(metadata, "sha256:") + 7, "sha256:") + 7;
+    checksum_digest[0] = checksum_digest[0] == '0' ? '1' : '0';
+    check_release();
+    assert(primary_requests == 1 && github_requests == 0 && requests == 2 && !begins && !boots);
     reset();
     image[799] ^= 1;
     check_release();
@@ -720,7 +771,7 @@ int main(void)
     reset();
     strcpy(metadata, "invalid JSON");
     check_release();
-    assert(!begins && !boots);
+    assert(primary_requests == 1 && github_requests == 0 && !begins && !boots);
     reset();
     sums[0] = '!';
     check_release();
@@ -870,7 +921,13 @@ int main(void)
     header_error = true;
     check_release();
     assert(strstr(logs, "HTTP fejléc olvasási hiba"));
-    assert(!begins && !boots);
+    assert(primary_requests == 1 && github_requests == 1 && begins == 1 && boots == 1);
+    reset();
+    fail_request = 2;
+    header_error = true;
+    check_release();
+    assert(strstr(logs, "HTTP fejléc olvasási hiba"));
+    assert(primary_requests == 1 && github_requests == 0 && !begins && !boots);
     reset();
     fail_request = 3;
     read_error = true;

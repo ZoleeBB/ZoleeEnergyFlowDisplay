@@ -1,8 +1,8 @@
 /*
- * Gyári SD-témák frissítése a GitHubról.
+ * Gyári SD-témák frissítése a saját kiadási kiszolgálóról.
  *
  * Ellenőrzés: a futó firmware tagjéhez tartozó templates/ könyvtár listája
- * (GitHub contents API) és témánként a template.json „version” mezője.
+ * (verziózott katalógus) és témánként a template.json „version” mezője.
  * Telepítés: a template.json és az általa hivatkozott PNG-k letöltése az SD
  * download stage-ébe, majd a kézi ZIP-telepítéssel azonos validálás és atomi
  * csere. Hiba esetén a régi téma változatlan marad.
@@ -48,6 +48,8 @@ static app_template_update_state_t s_state;
 static char s_tag[32], s_message[160], s_target[33];
 static item_t s_items[APP_TEMPLATE_REMOTE_MAX_IDS];
 static unsigned s_count;
+/* Az ellenőrzés és a telepítés ugyanarról a forrásról olvassa egy kiadás fájljait. */
+static bool s_hosted;
 static const char *TAG = "tpl_update";
 
 /*
@@ -103,9 +105,12 @@ static esp_err_t http_event(esp_http_client_event_t *event)
     return ESP_OK;
 }
 
-/* HTTPS GET PSRAM-pufferbe, legfeljebb 3 engedélyezett átirányítással. */
-static uint8_t *download(const char *url, size_t limit, size_t *size)
+/* HTTPS GET PSRAM-pufferbe; a saját URL nem irányíthat át. */
+static uint8_t *download(const char *url, size_t limit, size_t *size, bool *unavailable)
 {
+    if (unavailable)
+        *unavailable = false;
+    const bool hosted = app_ota_host_url(url);
     char current[512];
     snprintf(current, sizeof(current), "%s", url);
     redirect_t *redirect = calloc(1, sizeof(*redirect));
@@ -116,7 +121,9 @@ static uint8_t *download(const char *url, size_t limit, size_t *size)
     reason_set("ismeretlen hiba");
     for (unsigned attempt = 0; attempt < 6 && !data; attempt++)
     {
-        if (!app_template_remote_url_allowed(current))
+        if (unavailable)
+            *unavailable = false;
+        if (!app_template_remote_url_allowed(current) || app_ota_host_url(current) != hosted)
         {
             reason_set("nem engedélyezett cím");
             break;
@@ -149,13 +156,19 @@ static uint8_t *download(const char *url, size_t limit, size_t *size)
         int64_t headers = opened == ESP_OK ? esp_http_client_fetch_headers(client) : -1;
         if (opened != ESP_OK)
         {
+            if (unavailable)
+                *unavailable = true;
             reason_set("kapcsolódás: %s", esp_err_to_name(opened));
             /* Ugyanaz, mint az OTA-nál: a TLS-kontextus pillanatnyi belső
              * RAM-hiánytól is elbukhat, ezért rövid szünettel újrapróbáljuk. */
             retry = pause = ++connect_retries <= 2;
         }
         else if (headers < 0)
+        {
+            if (unavailable && !redirect->too_long)
+                *unavailable = true;
             reason_set("nincs válaszfejléc");
+        }
         if (opened == ESP_OK && headers >= 0)
         {
             int status = esp_http_client_get_status_code(client);
@@ -218,7 +231,7 @@ static uint8_t *download(const char *url, size_t limit, size_t *size)
                     free(buffer);
                 }
             }
-            else if ((status == 301 || status == 302 || status == 307 || status == 308) &&
+            else if (!hosted && (status == 301 || status == 302 || status == 307 || status == 308) &&
                      redirect->location[0])
             {
                 snprintf(current, sizeof(current), "%s", redirect->location);
@@ -226,7 +239,10 @@ static uint8_t *download(const char *url, size_t limit, size_t *size)
             }
             else
             {
-                reason_set(status == 403 || status == 429 ? "HTTP %d (a GitHub korlátozza a kéréseket)"
+                if (unavailable)
+                    *unavailable = status == 404 || status == 410 || status == 429 ||
+                                   (status >= 500 && status <= 599);
+                reason_set(!hosted && (status == 403 || status == 429) ? "HTTP %d (a GitHub korlátozza a kéréseket)"
                                                           : "HTTP %d",
                            status);
                 ESP_LOGW(TAG, "HTTP %d", status);
@@ -242,11 +258,13 @@ static uint8_t *download(const char *url, size_t limit, size_t *size)
     return data;
 }
 
-static cJSON *download_json(const char *url, size_t limit)
+static cJSON *download_json(const char *url, size_t limit, bool *unavailable)
 {
     size_t size = 0;
-    uint8_t *text = download(url, limit, &size);
-    cJSON *json = text ? cJSON_ParseWithLength((const char *)text, size) : NULL;
+    uint8_t *text = download(url, limit, &size, unavailable);
+    cJSON *json = text && !memchr(text, 0, size)
+                      ? cJSON_ParseWithLengthOpts((const char *)text, size + 1, NULL, true)
+                      : NULL;
     if (text && !json)
         reason_set("a válasz nem JSON (%u B)", (unsigned)size);
     free(text);
@@ -255,9 +273,8 @@ static cJSON *download_json(const char *url, size_t limit)
 
 /*
  * Melyik kiadás témáit keressük. Kiadott firmware-nél a saját tagjét, hálózat
- * nélkül is. Fejlesztői (előzetes jelölésű) buildnél a GitHub legutóbbi stabil
- * kiadását; ennek hibáját a felhasználónak is megmutatjuk, mert eddig csak
- * annyi látszott, hogy „a GitHub nem érhető el”.
+ * nélkül is. Fejlesztői (előzetes jelölésű) buildnél a saját kiszolgáló
+ * legutóbbi stabil kiadását. A GitHub csak elérhetetlenség esetén tartalék.
  */
 static bool select_tag(char tag[32], char detail[160])
 {
@@ -277,9 +294,20 @@ static bool select_tag(char tag[32], char detail[160])
     {
         if (attempt)
             vTaskDelay(pdMS_TO_TICKS(1500));
-        cJSON *release = download_json(APP_TEMPLATE_REMOTE_LATEST, JSON_LIMIT);
+        bool unavailable;
+        bool hosted = true;
+        cJSON *release = download_json(APP_OTA_HOST_API, JSON_LIMIT, &unavailable);
+        if (!release && unavailable)
+        {
+            hosted = false;
+            release = download_json(APP_OTA_RELEASE_API, JSON_LIMIT, NULL);
+        }
+        const cJSON *schema = cJSON_GetObjectItemCaseSensitive(release, "schema_version");
         const cJSON *name = cJSON_GetObjectItemCaseSensitive(release, "tag_name");
-        ok = cJSON_IsString(name) && app_template_remote_tag(NULL, name->valuestring, tag);
+        ok = cJSON_IsString(name) && app_template_remote_tag(NULL, name->valuestring, tag) &&
+             cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(release, "draft")) &&
+             cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(release, "prerelease")) &&
+             (!hosted || (cJSON_IsNumber(schema) && schema->valuedouble == 1));
         if (!ok)
         {
             const char *why = !release ? s_reason
@@ -328,15 +356,23 @@ static void check_task(void *arg)
     if (!select_tag(tag, detail))
     {
         if (!detail[0])
-            snprintf(detail, sizeof(detail), "A GitHub nem érhető el, vagy nincs stabil kiadás.");
+            snprintf(detail, sizeof(detail), "A frissítési kiszolgáló nem érhető el, vagy nincs stabil kiadás.");
         app_events_add(APP_EVENT_WARNING, "Témafrissítés sikertelen: %s", detail);
         set_state(APP_TEMPLATE_UPDATE_ERROR, detail);
         vTaskDelete(NULL);
         return;
     }
     char url[256];
-    snprintf(url, sizeof(url), APP_TEMPLATE_REMOTE_CONTENTS "%s", tag);
-    cJSON *listing = download_json(url, LISTING_LIMIT);
+    bool hosted = true;
+    bool unavailable = false;
+    cJSON *listing = app_template_remote_listing_url(url, sizeof(url), tag, hosted)
+                         ? download_json(url, LISTING_LIMIT, &unavailable)
+                         : NULL;
+    if (!listing && unavailable && app_template_remote_listing_url(url, sizeof(url), tag, false))
+    {
+        hosted = false;
+        listing = download_json(url, LISTING_LIMIT, NULL);
+    }
     char (*ids)[33] = calloc(APP_TEMPLATE_REMOTE_MAX_IDS, 33);
     app_template_info_t *installed = calloc(APP_TEMPLATE_MAX, sizeof(*installed));
     item_t *items = calloc(APP_TEMPLATE_REMOTE_MAX_IDS, sizeof(*items));
@@ -359,9 +395,9 @@ static void check_task(void *arg)
     unsigned found = 0;
     for (unsigned i = 0; i < count; i++)
     {
-        if (!app_template_remote_url(url, sizeof(url), tag, ids[i], "template.json"))
+        if (!app_template_remote_url(url, sizeof(url), tag, ids[i], "template.json", hosted))
             continue;
-        cJSON *document = download_json(url, JSON_LIMIT);
+        cJSON *document = download_json(url, JSON_LIMIT, NULL);
         if (!document)
             app_events_add(APP_EVENT_WARNING, "Témafrissítés: %s leírója nem tölthető le: %s",
                            ids[i], s_reason);
@@ -387,6 +423,7 @@ static void check_task(void *arg)
     memcpy(s_items, items, sizeof(s_items));
     s_count = found;
     snprintf(s_tag, sizeof(s_tag), "%s", tag);
+    s_hosted = hosted;
     s_state = APP_TEMPLATE_UPDATE_READY;
     if (updates)
         snprintf(s_message, sizeof(s_message), "%u téma frissíthető (%s).", updates, tag);
@@ -435,17 +472,17 @@ static bool stage_file(const char *name, const uint8_t *data, size_t size)
     return ok;
 }
 
-static bool install_one(const char *tag, const char *id, char error[160])
+static bool install_one(const char *tag, const char *id, bool hosted, char error[160])
 {
     char url[256];
     size_t size = 0;
     app_templates_download_reset();
-    if (!app_template_remote_url(url, sizeof(url), tag, id, "template.json"))
+    if (!app_template_remote_url(url, sizeof(url), tag, id, "template.json", hosted))
     {
         snprintf(error, 160, "%s", "Érvénytelen téma-azonosító");
         return false;
     }
-    uint8_t *json = download(url, JSON_LIMIT, &size);
+    uint8_t *json = download(url, JSON_LIMIT, &size, NULL);
     cJSON *document = json ? cJSON_ParseWithLength((const char *)json, size) : NULL;
     char (*files)[65] = calloc(APP_TEMPLATE_REMOTE_MAX_FILES, 65);
     unsigned count = 0;
@@ -460,8 +497,8 @@ static bool install_one(const char *tag, const char *id, char error[160])
     {
         download_settle();
         uint8_t *data = NULL;
-        if (app_template_remote_url(url, sizeof(url), tag, id, files[i]))
-            data = download(url, APP_TEMPLATE_PNG_MAX, &size);
+        if (app_template_remote_url(url, sizeof(url), tag, id, files[i], hosted))
+            data = download(url, APP_TEMPLATE_PNG_MAX, &size, NULL);
         bool fetched = data != NULL;
         ok = fetched && stage_file(files[i], data, size);
         free(data);
@@ -491,6 +528,7 @@ static void install_task(void *arg)
     snprintf(tag, sizeof(tag), "%s", s_tag);
     snprintf(target, sizeof(target), "%s", s_target);
     unsigned count = s_count;
+    bool hosted = s_hosted;
     if (items)
         memcpy(items, s_items, sizeof(s_items));
     xSemaphoreGive(s_lock);
@@ -506,7 +544,7 @@ static void install_task(void *arg)
         char progress[160];
         snprintf(progress, sizeof(progress), "Letöltés és telepítés: %s…", items[i].name);
         set_state(APP_TEMPLATE_UPDATE_INSTALLING, progress);
-        bool ok = install_one(tag, items[i].id, error);
+        bool ok = install_one(tag, items[i].id, hosted, error);
         xSemaphoreTake(s_lock, portMAX_DELAY);
         for (unsigned j = 0; j < s_count; j++)
             if (!strcmp(s_items[j].id, items[i].id))
@@ -519,7 +557,8 @@ static void install_task(void *arg)
         if (ok)
         {
             done++;
-            app_events_add(APP_EVENT_INFO, "Téma frissítve a GitHubról: %s (%s).", items[i].id, tag);
+            app_events_add(APP_EVENT_INFO, "Téma frissítve innen: %s; %s (%s).",
+                           hosted ? "zolee.hu" : "GitHub", items[i].id, tag);
         }
         else
         {
@@ -557,7 +596,7 @@ esp_err_t app_template_update_check(void)
         return ESP_ERR_INVALID_STATE;
     }
     s_state = APP_TEMPLATE_UPDATE_CHECKING;
-    snprintf(s_message, sizeof(s_message), "%s", "Témák ellenőrzése a GitHubon…");
+    snprintf(s_message, sizeof(s_message), "%s", "Témák ellenőrzése a zolee.hu-n…");
     xSemaphoreGive(s_lock);
     if (xTaskCreate(check_task, "tpl_check", 8192, NULL, 3, NULL) != pdPASS)
     {

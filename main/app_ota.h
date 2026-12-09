@@ -15,7 +15,7 @@ void app_ota_wait_for_validation(void);
  * következő újraindításig megőrzi, így a Slave diagnosztikáján is látszik. */
 void app_ota_report_boot_state(void);
 
-/* Napváltásra ébresztett, opcionális GitHub OTA-feladat indítása. */
+/* Napváltásra ébresztett, opcionális OTA-feladat indítása. */
 esp_err_t app_ota_start_auto_update(const app_config_t *cfg);
 
 /* Kézi OTA, automatikus OTA és webes újraindítás nem futhat párhuzamosan. */
@@ -29,7 +29,7 @@ bool app_ota_operation_active(void);
 bool app_ota_try_background_https(void);
 void app_ota_end_background_https(void);
 
-/* Ugyanazon GitHub-ellenőrzés azonnali, aszinkron indítása; az éjszakai
+/* Ugyanazon frissítésellenőrzés azonnali, aszinkron indítása; az éjszakai
  * kapcsolót nem módosítja, kikapcsolt automatikánál is tesztelhető. */
 esp_err_t app_ota_request_auto_update(void);
 

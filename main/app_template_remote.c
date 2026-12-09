@@ -1,6 +1,5 @@
-/* A GitHub-alapú témafrissítés tiszta, hálózatfüggetlen szabályai. */
+/* A gyári témafrissítés hálózatfüggetlen szabályai. */
 #include "app_template_remote.h"
-#include "app_ota_release.h"
 #include "app_templates.h"
 #include <stdio.h>
 #include <string.h>
@@ -80,18 +79,31 @@ bool app_template_remote_files(const cJSON *document, char names[][65], unsigned
            add_file("preview-dark.png", names, capacity, count);
 }
 
-bool app_template_remote_url(char *out, size_t size, const char *tag, const char *id,
-                             const char *file)
+bool app_template_remote_listing_url(char *out, size_t size, const char *tag, bool hosted)
 {
-    if (!stable_tag(tag) || !app_templates_safe_id(id) ||
+    if (!stable_tag(tag))
+        return false;
+    int length = hosted
+                     ? snprintf(out, size, APP_OTA_HOST_BASE "%s/templates/index.json", tag)
+                     : snprintf(out, size, APP_TEMPLATE_REMOTE_CONTENTS "%s", tag);
+    return length > 0 && (size_t)length < size;
+}
+
+bool app_template_remote_url(char *out, size_t size, const char *tag, const char *id,
+                             const char *file, bool hosted)
+{
+    if (!stable_tag(tag) || !app_templates_safe_id(id) || !file ||
         (strcmp(file, "template.json") && !app_templates_safe_asset(file)))
         return false;
-    int length = snprintf(out, size, APP_TEMPLATE_REMOTE_RAW "%s/templates/%s/%s", tag, id, file);
+    const char *base = hosted ? APP_OTA_HOST_BASE : APP_TEMPLATE_REMOTE_RAW;
+    int length = snprintf(out, size, "%s%s/templates/%s/%s", base, tag, id, file);
     return length > 0 && (size_t)length < size;
 }
 
 bool app_template_remote_url_allowed(const char *url)
 {
+    if (app_ota_host_url(url))
+        return true;
     if (!url || strncmp(url, "https://", 8))
         return false;
     const char *host = url + 8, *end = strchr(host, '/');

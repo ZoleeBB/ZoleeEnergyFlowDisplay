@@ -1,4 +1,4 @@
-/* Napváltáshoz kötött, kikapcsolható GitHub OTA; nincs induláskori frissítés. */
+/* Napváltáshoz kötött, kikapcsolható OTA; nincs külön induláskori frissítés. */
 #include "app_ota.h"
 #include "app_ota_release.h"
 #include "app_events.h"
@@ -125,6 +125,7 @@ typedef struct
     const char *reason;
     int code;
     size_t received, total;
+    bool fallback_allowed;
 } ota_trace_t;
 
 static void ota_memory(const char *stage)
@@ -206,11 +207,13 @@ static esp_http_client_handle_t open_download(const char *url, ota_trace_t *trac
         return NULL;
     }
     snprintf(current, 2048, "%s", url);
+    const bool hosted = app_ota_host_url(url);
     esp_http_client_handle_t client = NULL;
     unsigned connect_retries = 0;
     for (unsigned attempt = 0; attempt < 5; attempt++)
     {
-        if (!app_ota_download_url_allowed(current))
+        trace->fallback_allowed = false;
+        if (!app_ota_download_url_allowed(current) || app_ota_host_url(current) != hosted)
         {
             ota_error(trace, "tiltott HTTPS átirányítás", ESP_FAIL);
             break;
@@ -263,10 +266,12 @@ static esp_http_client_handle_t open_download(const char *url, ota_trace_t *trac
             if (status == 200)
             {
                 /* A user_data a kliens végéig él; a hívó szabadítja fel. */
+                trace->fallback_allowed = false;
+                trace->reason = NULL;
                 free(current);
                 return client;
             }
-            if ((status == 301 || status == 302 || status == 303 || status == 307 ||
+            if (!hosted && (status == 301 || status == 302 || status == 303 || status == 307 ||
                  status == 308) &&
                 redirect->location[0])
             {
@@ -280,6 +285,7 @@ static esp_http_client_handle_t open_download(const char *url, ota_trace_t *trac
             ota_error(trace, "túl hosszú Location fejléc", ESP_ERR_INVALID_SIZE);
         else if (err != ESP_OK)
         {
+            trace->fallback_allowed = true;
             network_error(client, trace, "HTTPS kapcsolódás/küldés sikertelen", err);
             /* A TLS-kontextus már a kapcsolódás előtt elbukhat, ha éppen kevés a
              * szabad belső RAM (más feladat nagy foglalást tart). Rövid szünet
@@ -295,9 +301,17 @@ static esp_http_client_handle_t open_download(const char *url, ota_trace_t *trac
             }
         }
         else if (header_result < 0)
+        {
+            trace->fallback_allowed = true;
             network_error(client, trace, "HTTP fejléc olvasási hiba", (int)header_result);
+        }
         else
-            ota_error(trace, "nem 200-as HTTP válasz", esp_http_client_get_status_code(client));
+        {
+            int status = esp_http_client_get_status_code(client);
+            trace->fallback_allowed = status == 404 || status == 410 || status == 429 ||
+                                      (status >= 500 && status <= 599);
+            ota_error(trace, "nem 200-as HTTP válasz", status);
+        }
         esp_http_client_cleanup(client);
         client = NULL;
         break;
@@ -320,6 +334,8 @@ static void close_download(esp_http_client_handle_t client)
 static char *download_text(const char *url, size_t limit, ota_trace_t *trace)
 {
     trace->received = trace->total = 0;
+    trace->fallback_allowed = false;
+    trace->reason = NULL;
     esp_http_client_handle_t client = open_download(url, trace);
     if (!client)
         return NULL;
@@ -546,6 +562,19 @@ done:
     return result;
 }
 
+static bool matches_sha256(const char *text, const uint8_t expected[32])
+{
+    uint8_t actual[32];
+    mbedtls_sha256_context hash;
+    mbedtls_sha256_init(&hash);
+    bool ok = mbedtls_sha256_starts(&hash, 0) == 0 &&
+              mbedtls_sha256_update(&hash, (const uint8_t *)text, strlen(text)) == 0 &&
+              mbedtls_sha256_finish(&hash, actual) == 0 &&
+              memcmp(actual, expected, sizeof(actual)) == 0;
+    mbedtls_sha256_free(&hash);
+    return ok;
+}
+
 /* Külön hívható lépés, hogy a teljes letöltés/aktiválás hibautai tesztelhetők legyenek. */
 static void check_release(void)
 {
@@ -573,23 +602,32 @@ static void check_release(void)
         ota_error(&trace, "nincs OTA célpartíció", ESP_ERR_NOT_FOUND);
         return;
     }
-    app_events_add(APP_EVENT_INFO, "Automatikus frissítés: GitHub-release ellenőrzése.");
+    app_events_add(APP_EVENT_INFO, "Automatikus frissítés: a zolee.hu frissítési címének ellenőrzése.");
     ota_stage(&trace, "release");
-    char *json = download_text(APP_OTA_RELEASE_API, 65536, &trace);
+    bool hosted = true;
+    char *json = download_text(APP_OTA_HOST_API, 65536, &trace);
+    /* Az elérhetetlen új cím esetén a régi út még használható. Hibás vagy
+     * elavult válasznál viszont nem cseréljük le a forrást. */
+    if (!json && trace.fallback_allowed)
+    {
+        hosted = false;
+        app_events_add(APP_EVENT_INFO, "OTA: a régi GitHub-út ellenőrzése.");
+        json = download_text(APP_OTA_RELEASE_API, 65536, &trace);
+    }
     if (!json)
         goto failed;
     const char *end = NULL;
     cJSON *root = cJSON_ParseWithOpts(json, &end, true);
     app_ota_release_t release;
     bool available = root && app_ota_release_parse(
-                                 root, esp_app_get_description()->version, target->size, &release);
+                                 root, esp_app_get_description()->version, target->size, hosted, &release);
     bool valid_json = root != NULL;
     if (root)
     {
         const cJSON *tag = cJSON_GetObjectItemCaseSensitive(root, "tag_name");
         const char *candidate = cJSON_IsString(tag) ? tag->valuestring : "(hiányzik)";
-        app_events_add(APP_EVENT_INFO, "OTA verzió: futó=%.31s; GitHub=%.31s",
-                       esp_app_get_description()->version, candidate);
+        app_events_add(APP_EVENT_INFO, "OTA verzió: futó=%.31s; %s=%.31s",
+                       esp_app_get_description()->version, hosted ? "zolee.hu" : "GitHub", candidate);
         if (!available)
             app_events_add(APP_EVENT_INFO,
                            "OTA release nem telepíthető: verzió/stabilitás/asset/URL/méret; OTA-cél=%u B",
@@ -623,13 +661,15 @@ static void check_release(void)
     ota_stage(&trace, "SHA256-lista");
     char *checksums = download_text(release.checksums_url, 16384, &trace);
     uint8_t expected[32];
-    bool checksum_ok = checksums && app_ota_checksum_parse(checksums, release.filename, expected);
+    bool checksum_ok = checksums && app_ota_checksum_parse(checksums, release.filename, expected) &&
+                       (!hosted || (matches_sha256(checksums, release.checksums_sha256) &&
+                                    !memcmp(expected, release.firmware_sha256, sizeof(expected))));
     bool had_checksums = checksums != NULL;
     free(checksums);
     if (!checksum_ok)
     {
         if (had_checksums && !trace.reason)
-            ota_error(&trace, "hiányzó/hibás SHA256 bejegyzés", ESP_FAIL);
+            ota_error(&trace, "hiányzó/hibás SHA256 bejegyzés vagy eltérő manifest", ESP_FAIL);
         goto failed;
     }
     app_events_add(APP_EVENT_INFO, "Automatikus frissítés letöltése: %s", release.tag);

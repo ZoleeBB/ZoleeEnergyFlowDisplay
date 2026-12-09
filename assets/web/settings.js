@@ -59,7 +59,7 @@ for(const [title,fields] of definitions){
  }
  if(fields[0][0]==='ota.auto_update'){
   const hint=document.createElement('p');hint.className='hint';
-  hint.textContent='Napváltáskor ellenőrzi a ZoleeBB/ZoleeEnergyFlowDisplay legújabb stabil GitHub-release-ét. Újabb verzió esetén mentés után automatikusan frissít és újraindul. Internetelérés és Wi-Fi szükséges, Slave módban is. A sablonokat nem írja felül. Alapból kikapcsolva.';
+  hint.textContent='Napváltáskor ellenőrzi a zolee.hu legújabb stabil firmware-kiadását. Újabb verzió esetén mentés után automatikusan frissít és újraindul. Internetelérés és Wi-Fi szükséges, Slave módban is. A sablonokat nem írja felül. Alapból kikapcsolva.';
   section.append(hint);
  }
  if(fields[0][0]==='wifi.ssid'){

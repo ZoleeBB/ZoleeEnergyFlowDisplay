@@ -23,17 +23,24 @@ pont a szűk pillanatban nem volt rá elég összefüggő belső RAM: ebből jö
 webes „frissítések keresése" gomb, napváltási újraindítás utáni ellenőrzés) most
 csak egy üzenetsorba kerül, és memóriahiány miatt nem hiúsulhat meg.
 
-Az ellenőrzés a beégetett
-`https://api.github.com/repos/ZoleeBB/ZoleeEnergyFlowDisplay/releases/latest`
-végponton ellenőrzi a legújabb kiadást. Nincs külön szerver, token vagy URL-beállítás.
+Az új firmware elsőként a saját stabil csatornát ellenőrzi:
+[https://zolee.hu/firmware/energy-flow/stable.json](https://zolee.hu/firmware/energy-flow/stable.json).
+Nincs eszközön tárolt GitHub-token vagy külön URL-beállítás. A korábbi
+nyilvános GitHub-csatorna csak átmeneti tartalék a saját végpont
+elérhetetlenségére; sérült manifest, eltérő ellenőrzőösszeg vagy nem újabb
+kiadás esetén nem vált át másik forrásra.
 
 - Csak szigorúan újabb, stabil `vMAJOR.MINOR.PATCH` verziót fogad el; draftot,
   előzetes kiadást, azonos verziót és downgrade-et nem telepít.
 - A kiadásnak tartalmaznia kell a megfelelő nevű
-  `ZoleeEnergyFlowDisplay-vX.Y.Z-ota.bin` és `SHA256SUMS.txt` fájlt.
+  `ZoleeEnergyFlowDisplay-vX.Y.Z-ota.bin` (Master) vagy
+  `ZoleeEnergyFlowDisplay-slave-4b-vX.Y.Z-ota.bin` (4B Slave), valamint a
+  `SHA256SUMS.txt` fájlt.
   A még készülő, hiányos release-t kihagyja. Nem a USB ZIP-et tölti le.
-- A GitHub API és az átirányított letöltés is tanúsítvány- és hostname-ellenőrzött
-  HTTPS-t használ. HTTP-ra vagy idegen hostra nem követ átirányítást.
+- Mindkét forrás tanúsítvány- és hostname-ellenőrzött HTTPS-t használ. A
+  zolee.hu csatorna csak rögzített verziójú, pontos URL-eken szolgálja ki a
+  fájlokat, átirányítás nélkül. A manifest és a SHA256SUMS bejegyzéseinek
+  egyeznie kell. A GitHub tartalékút megőrzi az engedélyezett GitHub-hostokat.
 - A letöltés közvetlenül az inaktív OTA-partícióra kerül, korlátozott pufferrel;
   ellenőrzi a méretet, a firmware projektnevét és verzióját, a teljes fájl SHA-256
   ellenőrzőösszegét és az ESP-IDF image-validációját.
@@ -49,12 +56,12 @@ végponton ellenőrzi a legújabb kiadást. Nincs külön szerver, token vagy UR
   tartós NVS-ben vannak.
 - Nincs párhuzamos kézi OTA, konfigurációmentés vagy webes újraindítás: ilyenkor
   a webes módosítás 409 választ ad, illetve a foglalt éjféli ellenőrzés kimarad.
-- Közvetlen inverter módban a GitHub-frissítő a már futó inverteres vagy időjárási HTTPS-kérés befejezésére legfeljebb 30 másodpercet vár. Ha a kérés még fut, az OTA-kísérlet kimarad és az eseménynaplóban látszik az oka. A frissítés az oldalon kézzel ismételhető. [Memóriahasználat](performance.md#közvetlen-inverter-és-a-v4-memóriakerete)
+- Közvetlen inverter módban a frissítő a már futó inverteres vagy időjárási HTTPS-kérés befejezésére legfeljebb 30 másodpercet vár. Ha a kérés még fut, az OTA-kísérlet kimarad és az eseménynaplóban látszik az oka. A frissítés az oldalon kézzel ismételhető. [Memóriahasználat](performance.md#közvetlen-inverter-és-a-v4-memóriakerete)
 - A kapcsolódási hiba nem azonnal végleges: a letöltő 3 másodperc szünettel
   kétszer újrapróbálkozik, és ezt naplózza is. A TLS-kontextus pillanatnyi
   belső RAM-hiánytól is elbukhat, ezért érdemes megnézni a hiba melletti
   `OTA RAM` sort ([diagnosztika](automatic-update-diagnostics.md)).
-- Internet/Wi-Fi hiányakor, GitHub limitnél, hibás/csonka letöltésnél
+- Internet/Wi-Fi hiányakor, végponti korlátozásnál vagy hibás/csonka letöltésnél
   a jelenlegi firmware marad. A következő helyi napváltáskor próbálkozik újra;
   nincs nappali ismétlés és nincs bekapcsoláskori bepótlás.
 
@@ -68,11 +75,22 @@ Slave módban is használható, **de saját Wi-Fi és internet kell hozzá**; a 
 Wi-Fi-beállítását és auto-update kapcsolóját PIN-es párosítás után automatikusan
 átveszi. A Bluetooth-kapcsolat nem továbbít firmware-t. A sablonokat, az SD-konfigurációt,
 a C6 firmware-t, a bootloadert és a partíciós táblát nem cseréli.
-Ez kizárólag az aktuális 10,1 colos ESP32-P4 firmware frissítési csatornája;
-eltérő hardverhez külön OTA-csatorna szükséges.
+A 10,1 colos Master és a 4B Slave külön binárisokat kap ugyanazon stabil
+csatornán. További hardverhez csak külön ellenőrzött kiadási variáns használható.
 
 A HTTPS és a kiadáshoz mellékelt ellenőrzőösszeg a hálózati és fájlhibák ellen véd;
-ez nem külön firmware-aláírás. A repo/release írási jogait továbbra is védeni kell.
+ez nem külön firmware-aláírás. A kiadási csatorna és a tárhely írási jogait
+továbbra is védeni kell.
+
+### Átállás már telepített eszközökön
+
+A korábbi firmware még a GitHub Release-eket keresi. Először ellenőrizd a
+zolee.hu tükör teljes kiadását és a témacsomagot. Az első átvezető stabil kiadás
+mindkét célképe maradjon elérhető GitHubon, amíg az eszközök fel nem veszik.
+A lemaradó eszközökre a megfelelő új `-ota.bin` a helyi `/update` oldalon
+kézzel is feltölthető; első telepítésre továbbra is a hardverhez tartozó
+USB-csomag való. A forrás privátra állítása csak a frissítési próba után
+következzen.
 
 Hostname:
 

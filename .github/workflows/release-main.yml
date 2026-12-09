@@ -52,3 +52,18 @@ jobs:
           python3 tools/release/auto_release.py finish
           --repository "$GITHUB_REPOSITORY" --pr "$PR_NUMBER" --commit "$GITHUB_SHA"
           --tag "$RELEASE_TAG"
+      - name: Request Zolee.hu firmware mirror
+        env:
+          GH_TOKEN: ${{ secrets.ZOLEE_OTA_DISPATCH_TOKEN }}
+          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Preview asset publication remains GitHub-only."
+            exit 0
+          fi
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "No mirror dispatch token; the scheduled website mirror will pick up the release."
+          elif ! gh workflow run firmware-mirror.yml --repo ZoleeBB/ZoleeHU --ref main \
+              -f product=energy-flow -f tag="$RELEASE_TAG"; then
+            echo "::warning::Could not dispatch the website mirror. GitHub Releases is published; the website mirror can retry separately."
+          fi

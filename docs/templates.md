@@ -57,19 +57,20 @@ nem indít vészhelyzeti újraindítást. Részletek:
 [kaputelefon utáni helyreállítás](intercom.md#kaputelefon-utáni-témahelyreállítás)
 és [hibakeresés](errors.md#kaputelefon-bezárása-után-beragadt-témabetöltés).
 
-## Gyári témák frissítése a GitHubról
+## Gyári témák frissítése a zolee.hu-ról
 
-A Sablonok oldal **Gyári témák frissítése a GitHubról** részén a **Frissítések
+A Sablonok oldal **Gyári témák frissítése a zolee.hu-ról** részén a **Frissítések
 keresése** gomb a futó firmware kiadási tagjéhez (fejlesztői buildnél a
-legutóbbi stabil kiadáshoz) tartozó `templates/` könyvtárat nézi meg a GitHubon,
+legutóbbi stabil kiadáshoz) tartozó kiadási témakatalógust nézi meg a zolee.hu-n,
 és témánként összeveti a `template.json` `version` mezőjét a telepítettel. A
 frissíthető témák mellett **Frissítés**, a még nem telepített gyári témák mellett
 **Telepítés** gomb jelenik meg, és egy gombbal az összes frissíthető téma is
 telepíthető.
 
 - A letöltés az eszközön fut (a böngészőnek nem kell internet), a
-  `raw.githubusercontent.com` és az `api.github.com` HTTPS-kapcsolatán, a
-  tanúsítványlánc ellenőrzésével.
+  `/firmware/energy-flow/releases/<tag>/templates/index.json` katalógusból és
+  azonos kiadású fájlokból, tanúsítvány-ellenőrzött HTTPS-en. Ha a katalógus nem
+  érhető el, az azonos taghez tartozó nyilvános GitHub-forrás átmeneti tartalék.
 - A fájlok a `templates/.download` könyvtárba kerülnek, majd ugyanaz a teljes
   validálás és atomi csere fut, mint a kézi ZIP-telepítésnél. Hiba esetén a régi
   téma változatlan marad.

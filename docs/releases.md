@@ -168,3 +168,21 @@ Hivatalos háttér: [újrafelhasználható workflow-k](https://docs.github.com/e
 [párhuzamosság és sorba állítás](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
 
 A kiadások a firmware-ek mellett mindig tartalmazzák a verziózott `templates.zip` gyűjtőcsomagot és a `ringtones.zip` kezdőcsomagot. Mindkettő a firmware-rel azonos forrásból készül, SHA-256 ellenőrzőösszeggel. Részletek: [Slave kaputelefon és csengőhangok](slave-intercom.md).
+
+
+### Zolee.hu tükör
+
+A normál és kézi kiadási workflow a meglévő GitHub Release mellékleteit
+változatlanul publikálja. Egy teljes stabil kiadás után, ha a
+`ZOLEE_OTA_DISPATCH_TOKEN` be van állítva, gyorsító jelzést küld a ZoleeHU
+`firmware-mirror.yml` workflow-jának (`product=energy-flow`, a pontos taggel).
+Ehhez a weboldal repójára szűkített GitHub Actions írási jog kell; tárhelyi
+vagy SSH-kulcsot nem kell a firmware-repóba másolni. Token nélkül, illetve
+sikertelen jelzés után is a ZoleeHU ütemezett ellenőrzése veszi át a kiadást.
+Az előzetes kiadás GitHubon marad, nem lép a stabil csatornára.
+
+Az állandó csatorna `/firmware/energy-flow/stable.json`; a fájlokat a
+verzióhoz kötött `/firmware/energy-flow/releases/<tag>/` cím szolgálja ki.
+Az eredeti OTA- és USB-nevek, a SHA256SUMS, a sablonok és a csengőhangcsomag
+megmaradnak. A témafrissítő az eredeti kiadási sabloncsomagból előállított
+`templates/index.json` katalógust és témánkénti fájlokat használja.
