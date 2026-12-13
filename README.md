@@ -80,5 +80,6 @@ témakörönként csoportosítva.
 
 ## Verziók
 
+[v4.0.1 – Loxone SOC-határ és akkumulátoros üzemidő](docs/versions/v4.0.1.md) ·
 [v4.0.0 – Közvetlen inverter és első beállítás](docs/versions/v4.0.0.md) · [Kiadási leírások és fejlesztési napló](docs/versions/README.md) ·
 [Letölthető kiadások](https://github.com/ZoleeBB/ZoleeEnergyFlowDisplay/releases)
