@@ -38,13 +38,12 @@ static void template_battery_eta_text(char out[128], const app_energy_sample_t *
     char duration[40], until[40];
     template_battery_duration(duration, sizeof(duration), &eta, false);
     template_battery_duration(until, sizeof(until), &eta, true);
-    /* A ténylegesen használt határ látszik, akkor is, ha az alapértelmezés
-     * (normál 15%, áramszünet/szigetüzem 5%) lépett életbe. */
+    /* Kisütéskor a ténylegesen használt határ látszik. */
     char floor_text[32] = "";
-    if (eta.floor_pct > 0)
+    if (eta.kind == APP_BATTERY_ETA_TO_EMPTY)
     {
         char number[16];
-        fmt_dec(number, sizeof(number), eta.floor_pct, 0);
+        fmt_dec(number, sizeof(number), eta.floor_pct, eta.floor_pct == floor(eta.floor_pct) ? 0 : 1);
         snprintf(floor_text, sizeof(floor_text), hu() ? " (%s%%-ig)" : " (to %s%%)", number);
     }
     bool island = sample->status == 3;
@@ -58,9 +57,8 @@ static void template_battery_eta_text(char out[128], const app_energy_sample_t *
         snprintf(out, 128, hu() ? "%sMég kb. %s bírja%s" : "%sLasts about %s%s",
                  island ? tr("Szigetüzem · ", "Island mode · ") : "", hu() ? until : duration, floor_text);
         break;
-    case APP_BATTERY_ETA_BACKUP:
-        snprintf(out, 128, hu() ? "Áramszünetkor kb. %s bírná%s" : "In an outage about %s%s",
-                 hu() ? until : duration, floor_text);
+    case APP_BATTERY_ETA_LOCKED:
+        snprintf(out, 128, "%s", tr("Felkészülés · Kisütés tiltva", "Preparing for outage · Discharge disabled"));
         break;
     case APP_BATTERY_ETA_FULL:
         snprintf(out, 128, "%s", tr("Az akkumulátor tele", "Battery is full"));

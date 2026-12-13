@@ -55,20 +55,22 @@ bírja az akkumulátor (`battery_eta` sablonforrás):
 |---|---|---|
 | Töltés | Kb. 1 óra 40 perc múlva tele | `C × (100 − SOC) / 100 / |P̄bat|` |
 | Kisütés | Még kb. 6 óra 20 percig bírja (15%-ig) | `C × (SOC − SOCmin) / 100 / P̄bat` |
-| Szigetüzem (Status 3) | Szigetüzem · Még kb. 3 óráig bírja | mint fent, kiemelt (narancs) színnel |
-| Felkészülés áramszünetre (Status 2) | Áramszünetkor kb. 9 óra 23 percig bírná | `C × (SOC − SOCmin) / 100 / P̄ház`, kiemelt színnel |
+| Szigetüzem (Status 3) | Szigetüzem · Még kb. 3 óra 18 percig bírja (5%-ig) | Kisütés fix 5%-ig |
+| Felkészülés áramszünetre (Status 2) | Felkészülés · Kisütés tiltva | Töltéskor idő a 100%-ig, 100%-on „Az akkumulátor tele” |
 | ±50 W alatt | Készenlét: nincs töltés vagy kisütés | – |
 
 `P̄` a mért teljesítmény exponenciálisan simított értéke (3 perces időállandó,
 a valódi mintaközzel súlyozva), így egy rövid fogyasztói kiugrás nem ugráltatja a
 kijelzett időt. Ugyanaz a minta nem számít kétszer, és 2 percnél hosszabb adatrés
-után a simítás újraindul. `SOCmin` az inverter/BMS alsó határa: a Beállítások
-**Akku alsó SOC-határa a hátralévő időhöz** mezője (`energy.battery_min_soc_pct`,
-0–90%, alapértelmezés 0). A 0 azt jelenti, hogy a kijelző a hibridinvertereknél
-szokásos tartalékkal számol: normál üzemben (Status 1, 4, 5) **15%**, áramszünetre
-készülve és szigetüzemben (Status 2 és 3, bypass) **5%**. Nullánál nagyobb érték
-mindkét üzemmódban felülírja ezt. A kijelzett szöveg zárójelben mindig az éppen
-használt határt mutatja, például „(15%-ig)”. Névleges kapacitás nélkül nincs becslés. A töltés a
+után a simítás újraindul.
+
+**Az alsó határ kiválasztása**
+
+- Hálózaton (Status 1, 4, 5) az opcionális Loxone `BatteryMinSoc` jel érvényes, ha 0-nál nagyobb és legfeljebb 100%. Hiányzó, hibás vagy nulla jelnél a **Rendszerbeállítások → Akku alsó SOC-határa a hátralévő időhöz** mező számít (`energy.battery_min_soc_pct`, 0–90%). A helyi 0 értéke 15%-ot jelent.
+- Szigetüzemben (Status 3, bypass) a határ mindig **5%**. Kisütéskor a kijelző zárójelben mutatja a számításban használt határt.
+- Felkészüléskor (Status 2) a határ **100%**. Az inverter 95%-ig engedhet önkisülést. Ezalatt a kijelző megtartja a mért SOC-ot, és jelzi a kisütés tiltását. A tényleges töltés indulásakor újraindul a simítás. Például 10 kWh-s akkunál 95%-ról 2 kW-tal körülbelül 15 perc a feltöltés. A kijelző az invertert nem vezérli.
+
+Névleges kapacitás nélkül nincs becslés. A töltés a
 végén lassulhat, ezért a „tele” idő inkább alsó becslés. 99 óra felett
 „több mint 99 óra” jelenik meg.
 

@@ -60,6 +60,7 @@ esp_err_t app_ingest_process(
          * HTTP/MQTT csomagban ugyanilyen nevű mező nem kerülhet a statisztikába. */
         if (source != APP_DATA_LOXONE)
         {
+            sample.loxone_min_soc_pct = 0;
             sample.ev_charging_valid = false;
             sample.ev_charging_kw = 0;
         }

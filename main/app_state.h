@@ -57,6 +57,8 @@ typedef struct
     bool ev_charging_valid;
     double ev_charging_kw;
 
+    float loxone_min_soc_pct; /* 0 esetén a rendszerbeállítás érvényes. */
+
     /* Opcionális nappályaadatok a Loxone T1 bemenetéről. */
     bool sun_position_valid;
     double sun_azimuth_deg;

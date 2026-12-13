@@ -21,6 +21,14 @@ külön menthetők. [Működés és logós készenlét](energy-flow-disable.md).
 Normál módban a kötelező mezők: PowerGrid, PowerBat, PowerPV, PowerFull, SocBat, Status és
 NightMode. A BatteryTemperature párosítása opcionális. Érvényes mérésig a kijelző elrejti az akkuhőfokot. Az öt időjárási mező kihagyható (null); az új relatív páratartalom
 szorzóval/eltolással, egész százalékként használható: [beállítás és Slave-frissítés](relative-humidity.md).
+
+Az **Adatpárosítás → Akku alsó SOC-határa** (`BatteryMinSoc`) opcionális numerikus jel.
+Százalékos forrásnál a szorzó 1, 0–1 közötti aránynál 100, az eltolás mindkét esetben 0.
+A 0-nál nagyobb, legfeljebb 100%-os érték az [Akku diagnosztika](battery-diagnostics.md)
+hátralévő idejének számításában felülírja a helyi határt. Nulla, hibás vagy hiányzó
+értéknél ismét a helyi beállítás számít. Szigetüzemben mindig 5%, felkészüléskor
+mindig 100% a határ. A párosítás a mentett rendszerbeállítást nem módosítja.
+
 A nappálya opcionális, négy külön numerikus párosítással: `SunAzimuth` (fok,
 0 ≤ érték < 360), `SunAltitude` (fok, −90…90), `Sunrise` és `Sunset`
 (egész perc éjféltől, 0…1439, napkelte < napnyugta). Például 07:00 = 420.

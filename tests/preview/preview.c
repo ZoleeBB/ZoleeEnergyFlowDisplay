@@ -3724,7 +3724,7 @@ int main(void)
                         eta.soc_bat_pct = 60; eta.power_bat_kw = 2.5; eta.status = 3;
                         eta.received_monotonic_us += 1;
                         template_text(text, "battery_eta", &eta, &fixture);
-                        assert(!strcmp(text, "Szigetüzem · Még kb. 3 óráig bírja (10%-ig)"));
+                        assert(!strcmp(text, "Szigetüzem · Még kb. 3 óra 18 percig bírja (5%-ig)"));
                         template_update(&eta, &fixture);
                         for (unsigned n = 0; n < template_node_count; n++)
                             if (!strcmp(ts(template_nodes[n].spec, "source"), "battery_eta"))
@@ -3733,7 +3733,7 @@ int main(void)
                         app_battery_eta_reset(&template_battery_eta_state);
                         eta.status = 2; eta.power_full_kw = 0.8; eta.received_monotonic_us += 1;
                         template_text(text, "battery_eta", &eta, &fixture);
-                        assert(!strcmp(text, "Áramszünetkor kb. 9 óra 23 percig bírná (10%-ig)"));
+                        assert(!strcmp(text, "Felkészülés · Kisütés tiltva"));
                         app_battery_eta_reset(&template_battery_eta_state);
                         eta.status = 1; eta.power_bat_kw = -3; eta.received_monotonic_us += 1;
                         template_text(text, "battery_eta", &eta, &fixture);
