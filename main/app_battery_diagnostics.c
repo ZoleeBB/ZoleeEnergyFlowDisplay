@@ -347,29 +347,34 @@ void app_battery_eta_reset(app_battery_eta_state_t *state)
 
 void app_battery_eta_update(app_battery_eta_state_t *state, const app_energy_sample_t *sample)
 {
-    if (!state || !sample || !isfinite(sample->power_bat_kw) || !isfinite(sample->power_full_kw))
+    if (!state || !sample || !isfinite(sample->power_bat_kw))
         return;
-    if (sample->battery_unavailable || sample->battery_power_unavailable || sample->soc_unavailable ||
-        (sample->status == 2 && sample->home_unavailable)) {
+    if (sample->battery_unavailable || sample->battery_power_unavailable || sample->soc_unavailable)
+    {
         app_battery_eta_reset(state);
         return;
     }
     int64_t now = sample->received_monotonic_us;
-    if (state->valid && now == state->last_us)
+    bool preparing = sample->status == 2;
+    if (state->valid && now == state->last_us && state->preparing == preparing)
         return;
     double dt = state->valid ? (double)(now - state->last_us) / 1e6 : 0;
     /* Első minta, időugrás visszafelé vagy hosszú adatrés: tiszta újrakezdés,
      * a régi átlag nem húzhatja el az új szakasz becslését. */
-    if (!state->valid || dt <= 0 || dt > APP_BATTERY_ETA_GAP_S)
+    /* A 95–100%-os tartási sávban a töltés újraindulásakor ne a hosszú
+     * állás közel nulla átlaga alapján becsüljük a hátralévő időt. */
+    bool charge_changed = preparing && ((sample->power_bat_kw < -APP_BATTERY_ETA_IDLE_KW) !=
+                                        (state->battery_kw < -APP_BATTERY_ETA_IDLE_KW));
+    if (!state->valid || preparing != state->preparing || charge_changed ||
+        dt <= 0 || dt > APP_BATTERY_ETA_GAP_S)
     {
         state->battery_kw = sample->power_bat_kw;
-        state->load_kw = sample->power_full_kw;
+        state->preparing = preparing;
     }
     else
     {
         double alpha = 1.0 - exp(-dt / APP_BATTERY_ETA_TAU_S);
         state->battery_kw += alpha * (sample->power_bat_kw - state->battery_kw);
-        state->load_kw += alpha * (sample->power_full_kw - state->load_kw);
     }
     state->valid = true;
     state->last_us = now;
@@ -395,30 +400,40 @@ app_battery_eta_t app_battery_eta_estimate(const app_battery_eta_state_t *state,
                                            double capacity_kwh, double min_soc_pct)
 {
     app_battery_eta_t unknown = {.kind = APP_BATTERY_ETA_UNKNOWN};
-    if (!state || !sample || !state->valid || !isfinite(capacity_kwh) || capacity_kwh <= 0 ||
-        !isfinite(sample->soc_bat_pct))
+    if (!state || !sample || !state->valid || !isfinite(sample->soc_bat_pct))
         return unknown;
-    /* Áramszünetre készülve (2) és szigetüzemben (3) az akku mélyebbre
-     * használható, mint hálózaton; beállítatlan határnál ezzel számolunk. */
-    bool backup = sample->status == 2 || sample->status == 3;
-    double floor_pct = isfinite(min_soc_pct) && min_soc_pct > 0
-                         ? fmin(90, min_soc_pct)
-                         : (backup ? APP_BATTERY_ETA_FLOOR_BACKUP_PCT
-                                   : APP_BATTERY_ETA_FLOOR_NORMAL_PCT);
+
     double soc = fmin(100, fmax(0, sample->soc_bat_pct));
-    double usable_kwh = capacity_kwh * fmax(0, soc - floor_pct) / 100.0;
-    /* Felkészülés áramszünetre: a ház mostani (simított) fogyasztásával
-     * számolunk, mert kiesés után ezt az akkunak kell fedeznie. */
+    bool has_capacity = isfinite(capacity_kwh) && capacity_kwh > 0;
+    /* Felkészüléskor a korábbi kisütés simított maradéka sem adhat üzemidőt.
+     * A tele és a tiltott állapothoz nem kell névleges kapacitás. */
     if (sample->status == 2)
     {
-        if (usable_kwh <= 0)
-            return (app_battery_eta_t){.kind = APP_BATTERY_ETA_EMPTY, .floor_pct = floor_pct};
-        return eta_minutes(APP_BATTERY_ETA_BACKUP, usable_kwh, fmax(0, state->load_kw), floor_pct);
+        if (soc >= 100)
+            return (app_battery_eta_t){.kind = APP_BATTERY_ETA_FULL, .floor_pct = 100};
+        if (state->battery_kw >= -APP_BATTERY_ETA_IDLE_KW)
+            return (app_battery_eta_t){.kind = APP_BATTERY_ETA_LOCKED, .floor_pct = 100};
+        if (!has_capacity)
+            return unknown;
+        return eta_minutes(APP_BATTERY_ETA_TO_FULL, capacity_kwh * (100 - soc) / 100.0,
+                           -state->battery_kw, 100);
     }
+    if (!has_capacity)
+        return unknown;
+
+    double floor_pct = APP_BATTERY_ETA_FLOOR_NORMAL_PCT;
+    if (sample->status == 3)
+        floor_pct = APP_BATTERY_ETA_FLOOR_BACKUP_PCT;
+    else if (sample->loxone_min_soc_pct > 0 && sample->loxone_min_soc_pct <= 100)
+        floor_pct = sample->loxone_min_soc_pct;
+    else if (isfinite(min_soc_pct) && min_soc_pct > 0)
+        floor_pct = fmin(90, min_soc_pct);
     if (state->battery_kw > APP_BATTERY_ETA_IDLE_KW)
     {
-        if (usable_kwh <= 0)
+        /* A párosítás szorzója azonos százaléknál is hagyhat kerekítési maradékot. */
+        if (soc - floor_pct <= 1e-10)
             return (app_battery_eta_t){.kind = APP_BATTERY_ETA_EMPTY, .floor_pct = floor_pct};
+        double usable_kwh = capacity_kwh * (soc - floor_pct) / 100.0;
         return eta_minutes(APP_BATTERY_ETA_TO_EMPTY, usable_kwh, state->battery_kw, floor_pct);
     }
     if (soc >= 99.5)

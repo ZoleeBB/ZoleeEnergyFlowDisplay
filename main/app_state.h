@@ -57,6 +57,8 @@ typedef struct
     bool ev_charging_valid;
     double ev_charging_kw;
 
+    uint16_t integration_period_s; /* Felhőmérés forrásoldali periódusa. Helyi mintánál 0. */
+
     /* Opcionális nappályaadatok a Loxone T1 bemenetéről. */
     bool sun_position_valid;
     double sun_azimuth_deg;
@@ -64,8 +66,9 @@ typedef struct
     int sunrise_minute;
     int sunset_minute;
 
+    double loxone_min_soc_pct; /* 0 esetén a rendszerbeállítás érvényes. */
+
     /* Monotonic idő a timeoutokhoz, epoch idő a statisztikához. */
-    uint16_t integration_period_s; /* Felhőmérés forrásoldali periódusa. Helyi mintánál 0. */
     int64_t received_monotonic_us;
     int64_t received_epoch_s;
 } app_energy_sample_t;

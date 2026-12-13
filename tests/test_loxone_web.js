@@ -12,7 +12,7 @@ class Element {
  get options(){return this.children;}
 }
 for(const id of ['host','port','username','password','ca_pem','room-filter','category-filter','tls','test','save','status','save-status','connection-save','connection-status','mappings','presence-blank_at_day','presence-blank_at_night','presence-timeout_seconds','presence-save','presence-discard','presence-status','presence-inactive']){const e=new Element();e.id=id;}
-const keys=['PowerGrid','PowerBat','PowerPV','PowerFull','SocBat','Status','NightMode','BatteryTemperature','Temperature','WindSpeed','HasSunRadiation','HasPrecipitation','SunAzimuth','SunAltitude','Sunrise','Sunset','Presence','MailArrived','RelativeHumidity'];
+const keys=['PowerGrid','PowerBat','PowerPV','PowerFull','SocBat','Status','NightMode','BatteryTemperature','Temperature','WindSpeed','HasSunRadiation','HasPrecipitation','SunAzimuth','SunAltitude','Sunrise','Sunset','Presence','MailArrived','RelativeHumidity','BatteryMinSoc'];
 const id='11223344-5566-7788-99aabbccddeeff00';const sent=[];let rejectPost=false,blockGet=false,rejectGet=null,resolveGet=null,getCalls=0,presenceMode='persist',offlineGet=false,pendingPresence=null;
 const state={host:'',port:80,tls:false,ca_pem:'',username:'',has_password:false,busy:false,status:'Paraméterezés szükséges.',catalog:[],mappings:Object.fromEntries(keys.map(k=>[k,{uuid:'',scale:1,offset:0}]))};
 const sandbox={console,structuredClone,AbortController,setTimeout,clearTimeout,setInterval:()=>0,document:{getElementById:id=>nodes.get(id),createElement:tag=>new Element(tag)},fetch:async(url,options={})=>{
@@ -59,6 +59,11 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync('assets/web/loxone.js'
  await sandbox.api.submit('save');assert.equal(sent[1].url,'/api/loxone/save');assert.equal(sent[1].body.mappings.PowerGrid.scale,-0.001);
  assert.equal(sent[1].body.mappings.Temperature.uuid,'');
  assert.equal(sent[1].body.mappings.RelativeHumidity.uuid,'');
+ assert.equal(sent[1].body.mappings.BatteryMinSoc.uuid,'');
+ nodes.get('BatteryMinSoc_uuid').value=id;
+ nodes.get('BatteryMinSoc_scale').value='100';
+ assert.equal(sandbox.api.values().mappings.BatteryMinSoc.scale,100);
+ assert.equal(sandbox.api.values().mappings.BatteryMinSoc.uuid,id);
  const rows=nodes.get('mappings').children.map(row=>row.id);
  assert.equal(rows.indexOf('mapping-row-RelativeHumidity'),rows.indexOf('mapping-row-Temperature')+1);
  nodes.get('RelativeHumidity_uuid').value=id;
@@ -77,7 +82,7 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync('assets/web/loxone.js'
  await sandbox.api.refresh();assert.equal(room.value,JSON.stringify('Nappali'));assert.equal(category.value,JSON.stringify('Energia'));
  category.value=JSON.stringify('Klíma');category.onchange();assert.deepEqual(nodes.get('Temperature_uuid').options.map(o=>o.value),['',third]);
  assert.equal(nodes.get('mappings').children[0].children[0].textContent,'Hálózati teljesítmény (kW) *');
- assert(nodes.get('mappings').children[7].children[0].textContent.includes('(°C)'));
+ assert(nodes.get('mapping-row-BatteryTemperature').children[0].textContent.includes('(°C)'));
  assert(!nodes.has('SunPosition_uuid'));
  // Az időjárás, a nappálya, a jelenlét és a posta soraiban nincs szorzó/eltolás mező.
  for(const key of ['WindSpeed','HasSunRadiation','HasPrecipitation','SunAzimuth','SunAltitude','Sunrise','Sunset','Presence','MailArrived']){

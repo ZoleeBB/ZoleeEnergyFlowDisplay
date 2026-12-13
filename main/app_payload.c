@@ -316,6 +316,10 @@ esp_err_t app_payload_parse(
         sample.relative_humidity_valid = true;
     }
 
+    /* A hiányzó, nulla vagy hibás határ a helyi beállítást hagyja érvényben. */
+    number_in_range(cJSON_GetObjectItemCaseSensitive(root, "BatteryMinSoc"), 0, 100,
+                    &sample.loxone_min_soc_pct);
+
     /* Opcionális, a Loxone-kliens által hozzáadott autótöltési összeg (kW).
      * Hiánya a régi küldőknél és más módoknál normál eset. */
     cJSON *ev = cJSON_GetObjectItemCaseSensitive(root, "EvChargingPower");

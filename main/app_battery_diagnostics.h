@@ -54,7 +54,7 @@ bool app_battery_from_json(const cJSON *json, app_battery_diagnostics_t *out);
 
 /*
  * Az akku hátralévő idejének becslése (töltésig / lemerülésig).
- * Csak a meglévő mintákból dolgozik: az akku- és a házteljesítményt
+ * Csak a meglévő mintákból dolgozik: az akkuteljesítményt
  * mintánként, a valódi eltelt idővel exponenciálisan simítja, így egy
  * pillanatnyi kiugrás nem ugráltatja a kijelzett időt. Nem foglal memóriát,
  * nem ír SD-t/flasht, és ugyanazt a mintát kétszer nem számolja.
@@ -63,19 +63,15 @@ bool app_battery_from_json(const cJSON *json, app_battery_diagnostics_t *out);
 #define APP_BATTERY_ETA_GAP_S 120.0      /* Ennél hosszabb adatrésnél újrakezdés. */
 #define APP_BATTERY_ETA_IDLE_KW 0.05     /* Ez alatt az akku készenlétben van. */
 #define APP_BATTERY_ETA_MAX_MINUTES 5999 /* 99 ó 59 p; e fölött „több mint”. */
-/*
- * Beállítatlan (0%) alsó határ esetén a hibridinverterek szokásos tartalékával
- * számolunk: normál üzemben a hálózati tartalék miatt 15% marad az akkuban,
- * áramszünetre készülve és szigetüzemben (bypass) viszont 5%-ig használható.
- */
+/* Hálózati alapérték és a szigetüzem rögzített határa. */
 #define APP_BATTERY_ETA_FLOOR_NORMAL_PCT 15.0
 #define APP_BATTERY_ETA_FLOOR_BACKUP_PCT 5.0
 
 typedef struct
 {
     bool valid;
+    bool preparing;    /* Felkészüléskor külön simítás indul. */
     double battery_kw; /* Simított; pozitív = kisütés, negatív = töltés. */
-    double load_kw;    /* Simított házfogyasztás. */
     int64_t last_us;   /* Az utoljára feldolgozott minta monoton ideje. */
 } app_battery_eta_state_t;
 
@@ -83,17 +79,17 @@ typedef enum
 {
     APP_BATTERY_ETA_UNKNOWN = 0, /* Nincs kapacitás vagy még nincs minta. */
     APP_BATTERY_ETA_IDLE,        /* Nincs érdemi töltés/kisütés. */
-    APP_BATTERY_ETA_FULL,        /* Tele (legalább 99,5%). */
+    APP_BATTERY_ETA_FULL,        /* Tele (felkészüléskor 100%, egyébként legalább 99,5%). */
     APP_BATTERY_ETA_TO_FULL,     /* Ennyi perc múlva tele. */
     APP_BATTERY_ETA_TO_EMPTY,    /* Ennyi percig bírja az alsó határig. */
     APP_BATTERY_ETA_EMPTY,       /* Elérte a beállított alsó határt. */
-    APP_BATTERY_ETA_BACKUP,      /* Status 2: áramszünetkor ennyi ideig bírná. */
+    APP_BATTERY_ETA_LOCKED,      /* Felkészüléskor nincs kisütés. */
 } app_battery_eta_kind_t;
 
 typedef struct
 {
     app_battery_eta_kind_t kind;
-    unsigned minutes; /* Csak TO_FULL, TO_EMPTY és BACKUP esetén érvényes. */
+    unsigned minutes; /* Csak TO_FULL és TO_EMPTY esetén érvényes. */
     bool capped;      /* A valós érték nagyobb, mint APP_BATTERY_ETA_MAX_MINUTES. */
     double floor_pct; /* A számításhoz ténylegesen használt alsó határ. */
 } app_battery_eta_t;
@@ -102,9 +98,8 @@ void app_battery_eta_reset(app_battery_eta_state_t *state);
 /* Mintánként egyszer hívható; ugyanaz a minta (azonos monoton idő) nem számít újra. */
 void app_battery_eta_update(app_battery_eta_state_t *state, const app_energy_sample_t *sample);
 /*
- * capacity_kwh <= 0 esetén UNKNOWN. A min_soc_pct az inverter/BMS alsó határa
- * (0–90). 0 (beállítatlan) esetén a fenti alapértelmezések lépnek életbe:
- * normál üzemben 15%, áramszünetre készülve és szigetüzemben 5%.
+ * A helyi határt (0 = 15%) a pozitív Loxone-jel felülírja.
+ * Felkészüléskor fix 100%, szigetüzemben fix 5% érvényes.
  */
 app_battery_eta_t app_battery_eta_estimate(const app_battery_eta_state_t *state,
                                            const app_energy_sample_t *sample,

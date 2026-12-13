@@ -53,11 +53,13 @@ static void test_http(void){
     request(HTTP_POST,payload,strlen(payload),"Application/JSON; charset=utf-8",200);
     cJSON *restored = cJSON_Parse(payload);
     cJSON_SetNumberValue(cJSON_GetObjectItem(restored, "Status"), 5);
+    cJSON_AddNumberToObject(restored, "BatteryMinSoc", 35);
     char *restored_text = cJSON_PrintUnformatted(restored);
     request(HTTP_POST, restored_text, strlen(restored_text), "application/json", 200);
     app_energy_sample_t restored_sample;
     app_state_get_sample(&restored_sample);
     assert(restored_sample.status == 5);
+    assert(restored_sample.loxone_min_soc_pct == 0); /* Csak Loxone módban írhatja felül. */
     cJSON_free(restored_text);
     cJSON_Delete(restored);
     request(HTTP_POST,payload,strlen(payload),"application/json",200);

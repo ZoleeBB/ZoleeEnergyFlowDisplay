@@ -29,7 +29,8 @@ const lx_field_t lx_fields[LX_FIELD_COUNT] = {{"PowerGrid", true, false},
                                               {"Sunset", false, false},
                                               {"Presence", false, true},
                                               {"MailArrived", false, true},
-                                              {"RelativeHumidity", false, false}};
+                                              {"RelativeHumidity", false, false},
+                                              {"BatteryMinSoc", false, false}};
 static const char *str(const cJSON *o, const char *key)
 {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, key);
@@ -274,9 +275,9 @@ bool lx_values_update(
                     double value = raw * cfg->map[i].scale + cfg->map[i].offset;
                     if (!isfinite(value))
                     {
-                        if (i != LX_FIELD_HUMIDITY && i != LX_FIELD_BATTERY_TEMP)
+                        if (i != LX_FIELD_HUMIDITY && i != LX_FIELD_BATTERY_TEMP && i != LX_FIELD_MIN_SOC)
                             return false;
-                        /* Hibás opcionális páratartalom csak önmagát rejtse el. */
+                        /* Hibás opcionális érték csak önmagát rejtse el. */
                         v->value[i] = 0;
                         v->seen[i] = false;
                         continue;
@@ -311,6 +312,8 @@ cJSON *lx_values_payload(const lx_values_t *v, const lx_config_t *cfg)
         cJSON_AddNullToObject(root, "RelativeHumidity");
     else
         cJSON_AddNumberToObject(root, "RelativeHumidity", v->value[LX_FIELD_HUMIDITY]);
+    if (cfg->map[LX_FIELD_MIN_SOC].uuid[0] && v->seen[LX_FIELD_MIN_SOC])
+        cJSON_AddNumberToObject(root, lx_fields[LX_FIELD_MIN_SOC].name, v->value[LX_FIELD_MIN_SOC]);
     bool solar = true;
     for (int i = LX_SUN_FIRST; i < LX_SUN_END; i++)
         if (!cfg->map[i].uuid[0] || !v->seen[i])

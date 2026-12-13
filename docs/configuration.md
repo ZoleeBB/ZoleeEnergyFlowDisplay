@@ -18,7 +18,7 @@ Előre beállított kártyához a [MQTT-mintát](../config.sample.json) vagy a [
 | `time` | NTP szerver, időzóna, nyári időszámítás és szinkronizálás |
 | `display` | Nappali/éjszakai fényerő 1–100%; tájolás: `rotation_degrees` 270 vagy 90. A régi `touch_wake_seconds` 5–3600 (alapból 60) a Loxone-jelenlétprofil első betöltésének alapértéke; a nappali/éjszakai sötétítést és közös késleltetést már a Loxone oldalon állítsd be. |
 | `statistics` | Mentési időköz és maximális integrálási adatrés |
-| `energy` | Vételi és visszatáplálási egységár, CO₂- és faelnyelési tényező, `battery_capacity_kwh` (0 = ismeretlen), `battery_min_soc_pct` 0–90 (az akku hátralévő idejének alsó határa; 0 = alapértelmezés: normál üzemben 15%, áramszünetre készülve és szigetüzemben 5%) |
+| `energy` | Vételi és visszatáplálási egységár, CO₂- és faelnyelési tényező, `battery_capacity_kwh` (0 = ismeretlen), `battery_min_soc_pct` 0–90 (az akku hátralévő idejének alsó határa; 0 = 15%, a pozitív Loxone-jel felülírhatja, szigetüzemben fix 5%, felkészüléskor fix 100%. [Részletek](battery-diagnostics.md)) |
 | `ota` | A kezelő webfelület közös Basic Auth felhasználóneve/jelszava |
 
 MQTT vagy HTTP POST adatfogadásnál az adatkimaradás időkorlátja 5–3600 másodperc, alapértéke 30. A nappali/éjszakai módot a mérési csomag `NightMode` mezője vezérli. Közvetlen inverter módban az éjszakai időszak napnyugtától napkeltéig tart, az adatkimaradási időt a kiválasztott profil határozza meg.

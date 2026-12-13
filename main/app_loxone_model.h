@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "cJSON.h"
 
-#define LX_FIELD_COUNT 19
+#define LX_FIELD_COUNT 20
 #define LX_FIELD_BATTERY_TEMP 7
 #define LX_SUN_FIRST 12
 #define LX_SUN_COUNT 4
@@ -15,6 +15,7 @@
 #define LX_FIELD_PRESENCE 16
 #define LX_FIELD_MAIL 17
 #define LX_FIELD_HUMIDITY 18
+#define LX_FIELD_MIN_SOC 19
 #define LX_UUID_LEN 37
 #define LX_PASSWORD_MAX 128
 #define LX_CATALOG_MAX 512

@@ -95,8 +95,28 @@ int main(void)
     assert(sample.status == 5);
     assert(sample.sun_position_valid&&sample.sun_azimuth_deg==132&&sample.sun_altitude_deg==38.5);
     assert(sample.sunrise_minute==420&&sample.sunset_minute==1077);free(json);cJSON_Delete(payload);
+    assert(sample.loxone_min_soc_pct == 0);
+    assert(!lx_fields[LX_FIELD_MIN_SOC].required && !lx_field_enabled(true, LX_FIELD_MIN_SOC));
+    const double raw[] = {0.25, 0, -1, 1.01, 1, NAN, 0.125, 0.333};
+    const double expected[] = {25, 0, 0, 0, 100, 0, 12.5, 33.3};
+    cfg.map[LX_FIELD_MIN_SOC].scale = 100;
+    for (size_t i = 0; i < sizeof(raw) / sizeof(raw[0]); i++)
+    {
+        numeric(bytes, raw[i]);
+        bytes[0] += 10;
+        lx_uuid_string(bytes, cfg.map[LX_FIELD_MIN_SOC].uuid);
+        assert(lx_values_update(&v, &cfg, 2, bytes, 24));
+        payload = lx_values_payload(&v, &cfg);
+        json = cJSON_PrintUnformatted(payload);
+        assert(app_payload_parse(json, strlen(json), &sample, error, sizeof(error)) == ESP_OK);
+        assert(fabs(sample.loxone_min_soc_pct - expected[i]) < 1e-10);
+        free(json);
+        cJSON_Delete(payload);
+    }
     cJSON *config=lx_config_json(&cfg);assert(config);lx_config_t parsed;
     assert(lx_config_parse(config,&parsed,true));assert(strcmp(parsed.map[0].uuid,id)==0);
+    assert(parsed.map[LX_FIELD_MIN_SOC].scale == 100);
+    assert(!strcmp(parsed.map[LX_FIELD_MIN_SOC].uuid, cfg.map[LX_FIELD_MIN_SOC].uuid));
     assert(strcmp(parsed.map[LX_SUN_FIRST].uuid,cfg.map[LX_SUN_FIRST].uuid)==0);
     cJSON_DeleteItemFromObjectCaseSensitive(cJSON_GetObjectItemCaseSensitive(config,"mappings"),"Sunset");
     assert(!lx_config_parse(config,&parsed,true));

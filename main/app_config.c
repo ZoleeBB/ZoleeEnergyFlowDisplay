@@ -85,7 +85,7 @@ void app_config_set_defaults(app_config_t *cfg)
 
     /* Pénzügyi és környezeti számítások. */
     cfg->energy.battery_capacity_kwh = 0; /* ismeretlen, amíg a felhasználó nem adja meg */
-    cfg->energy.battery_min_soc_pct = 0; /* teljes kapacitásig, amíg nincs megadva */
+    cfg->energy.battery_min_soc_pct = 0; /* Normál üzemben alapból 15%. */
     cfg->energy.electricity_purchase_price = 65;
     cfg->energy.feed_in_price = 5;
     cfg->energy.co2_factor_kg_per_kwh = 0.381;

@@ -62,9 +62,32 @@ static void battery_eta(void)
     value = app_battery_eta_estimate(&eta, &island, 10, 0);
     assert(value.kind == APP_BATTERY_ETA_TO_EMPTY && value.minutes == 165);
     assert(value.floor_pct == APP_BATTERY_ETA_FLOOR_BACKUP_PCT);
-    /* Kézzel megadott határ mindkét üzemmódban felülírja az alapértelmezést. */
+    /* A helyi és a párosított határ csak hálózaton érvényes. */
     assert(app_battery_eta_estimate(&eta, &sample, 10, 10).minutes == 150);
-    assert(app_battery_eta_estimate(&eta, &island, 10, 10).minutes == 150);
+    assert(app_battery_eta_estimate(&eta, &island, 10, 10).minutes == 165);
+    island.loxone_min_soc_pct = 40;
+    assert(app_battery_eta_estimate(&eta, &island, 10, 10).minutes == 165);
+    sample.loxone_min_soc_pct = 25;
+    for (int status = 1; status <= 5; status++)
+    {
+        if (status == 2 || status == 3)
+            continue;
+        sample.status = status;
+        value = app_battery_eta_estimate(&eta, &sample, 10, 10);
+        assert(value.floor_pct == 25 && value.minutes == 105);
+    }
+    /* Azonos tört százaléknál nem maradhat egy percnyi látszólagos tartalék. */
+    app_energy_sample_t limit = eta_sample(10, 2, 2, 33.3, 1);
+    limit.loxone_min_soc_pct = 33.3;
+    assert(app_battery_eta_estimate(&eta, &limit, 10, 10).kind == APP_BATTERY_ETA_EMPTY);
+    limit.soc_bat_pct = 33.4;
+    assert(app_battery_eta_estimate(&eta, &limit, 10, 10).kind == APP_BATTERY_ETA_TO_EMPTY);
+    limit.soc_bat_pct = 29;
+    limit.loxone_min_soc_pct = 0.29 * 100;
+    assert(app_battery_eta_estimate(&eta, &limit, 10, 10).kind == APP_BATTERY_ETA_EMPTY);
+    sample.loxone_min_soc_pct = 100;
+    assert(app_battery_eta_estimate(&eta, &sample, 10, 10).kind == APP_BATTERY_ETA_EMPTY);
+    sample.loxone_min_soc_pct = 0;
     assert(app_battery_eta_estimate(&eta, &sample, 10, 10).floor_pct == 10);
     assert(app_battery_eta_estimate(&eta, &sample, 0, 0).kind == APP_BATTERY_ETA_UNKNOWN);
     /* Ugyanaz a minta nem számít újra, egy rövid kiugrás csak részben hat. */
@@ -79,24 +102,40 @@ static void battery_eta(void)
     assert(eta.battery_kw == -3);
     value = app_battery_eta_estimate(&eta, &sample, 10, 0);
     assert(value.kind == APP_BATTERY_ETA_TO_FULL && value.minutes == 120); /* 6 kWh / 3 kW */
-    /* Áramszünetre készülve beállítatlan határnál 5%: 4,5 kWh / 1 kW = 4 ó 30 p. */
-    app_energy_sample_t backup = eta_sample(400, -3, 1, 50, 2);
-    assert(app_battery_eta_estimate(&eta, &backup, 10, 0).minutes == 270);
     sample = eta_sample(401, -3, 1, 99.6, 1);
     assert(app_battery_eta_estimate(&eta, &sample, 10, 0).kind == APP_BATTERY_ETA_FULL);
-    /* Status 2: a házfogyasztással számol, töltés közben is. */
-    sample = eta_sample(402, -3, 1, 50, 2);
-    app_battery_eta_reset(&eta);
+    /* Felkészülés: a tartalék önkisülése nem használható fel a házhoz. */
+    sample = eta_sample(402, 0, 1, 100, 2);
+    sample.loxone_min_soc_pct = 25;
+    sample.home_unavailable = true;
     app_battery_eta_update(&eta, &sample);
     value = app_battery_eta_estimate(&eta, &sample, 10, 10);
-    assert(value.kind == APP_BATTERY_ETA_BACKUP && value.minutes == 240); /* 4 kWh / 1 kW */
-    sample = eta_sample(403, 0, 0, 50, 2);
-    app_battery_eta_reset(&eta);
+    assert(value.kind == APP_BATTERY_ETA_FULL && value.floor_pct == 100);
+    for (int soc = 99; soc >= 95; soc--)
+    {
+        sample.soc_bat_pct = soc;
+        sample.received_monotonic_us += 1000000;
+        sample.power_bat_kw = 0.1;
+        app_battery_eta_update(&eta, &sample);
+        value = app_battery_eta_estimate(&eta, &sample, 10, 10);
+        assert(value.kind == APP_BATTERY_ETA_LOCKED && value.floor_pct == 100);
+    }
+    sample.received_monotonic_us += 1000000;
+    sample.power_bat_kw = -2;
     app_battery_eta_update(&eta, &sample);
     value = app_battery_eta_estimate(&eta, &sample, 10, 10);
-    assert(value.kind == APP_BATTERY_ETA_BACKUP && value.capped && value.minutes == APP_BATTERY_ETA_MAX_MINUTES);
+    assert(value.kind == APP_BATTERY_ETA_TO_FULL && value.minutes == 15 && value.floor_pct == 100);
+    sample.received_monotonic_us += 1000000;
+    sample.power_bat_kw = 0;
+    app_battery_eta_update(&eta, &sample);
+    assert(app_battery_eta_estimate(&eta, &sample, 10, 10).kind == APP_BATTERY_ETA_LOCKED);
+    sample.status = 3;
+    sample.power_bat_kw = 2;
+    sample.received_monotonic_us += 1000000;
+    app_battery_eta_update(&eta, &sample);
+    assert(app_battery_eta_estimate(&eta, &sample, 10, 10).minutes == 270);
     /* Alsó határon és készenlétben nincs kitalált idő. */
-    sample = eta_sample(404, 1, 1, 9, 3);
+    sample = eta_sample(404, 1, 1, 5, 3);
     app_battery_eta_reset(&eta);
     app_battery_eta_update(&eta, &sample);
     assert(app_battery_eta_estimate(&eta, &sample, 10, 10).kind == APP_BATTERY_ETA_EMPTY);
@@ -104,7 +143,7 @@ static void battery_eta(void)
     app_battery_eta_reset(&eta);
     app_battery_eta_update(&eta, &sample);
     assert(app_battery_eta_estimate(&eta, &sample, 10, 0).kind == APP_BATTERY_ETA_IDLE);
-    puts("PASS: battery remaining time smoothing, duplicate/gap handling, floor SOC and outage estimate");
+    puts("PASS: battery remaining time smoothing, duplicate/gap handling, SOC limits, outage preparation and recharge");
 }
 
 int main(void)
