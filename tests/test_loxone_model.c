@@ -97,8 +97,8 @@ int main(void)
     assert(sample.sunrise_minute==420&&sample.sunset_minute==1077);free(json);cJSON_Delete(payload);
     assert(sample.loxone_min_soc_pct == 0);
     assert(!lx_fields[LX_FIELD_MIN_SOC].required && !lx_field_enabled(true, LX_FIELD_MIN_SOC));
-    const double raw[] = {0.25, 0, -1, 1.01, 1, NAN, 0.125};
-    const double expected[] = {25, 0, 0, 0, 100, 0, 12.5};
+    const double raw[] = {0.25, 0, -1, 1.01, 1, NAN, 0.125, 0.333};
+    const double expected[] = {25, 0, 0, 0, 100, 0, 12.5, 33.3};
     cfg.map[LX_FIELD_MIN_SOC].scale = 100;
     for (size_t i = 0; i < sizeof(raw) / sizeof(raw[0]); i++)
     {
@@ -109,7 +109,7 @@ int main(void)
         payload = lx_values_payload(&v, &cfg);
         json = cJSON_PrintUnformatted(payload);
         assert(app_payload_parse(json, strlen(json), &sample, error, sizeof(error)) == ESP_OK);
-        assert(sample.loxone_min_soc_pct == expected[i]);
+        assert(fabs(sample.loxone_min_soc_pct - expected[i]) < 1e-10);
         free(json);
         cJSON_Delete(payload);
     }

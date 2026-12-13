@@ -76,6 +76,15 @@ static void battery_eta(void)
         value = app_battery_eta_estimate(&eta, &sample, 10, 10);
         assert(value.floor_pct == 25 && value.minutes == 105);
     }
+    /* Azonos tört százaléknál nem maradhat egy percnyi látszólagos tartalék. */
+    app_energy_sample_t limit = eta_sample(10, 2, 2, 33.3, 1);
+    limit.loxone_min_soc_pct = 33.3;
+    assert(app_battery_eta_estimate(&eta, &limit, 10, 10).kind == APP_BATTERY_ETA_EMPTY);
+    limit.soc_bat_pct = 33.4;
+    assert(app_battery_eta_estimate(&eta, &limit, 10, 10).kind == APP_BATTERY_ETA_TO_EMPTY);
+    limit.soc_bat_pct = 29;
+    limit.loxone_min_soc_pct = 0.29 * 100;
+    assert(app_battery_eta_estimate(&eta, &limit, 10, 10).kind == APP_BATTERY_ETA_EMPTY);
     sample.loxone_min_soc_pct = 100;
     assert(app_battery_eta_estimate(&eta, &sample, 10, 10).kind == APP_BATTERY_ETA_EMPTY);
     sample.loxone_min_soc_pct = 0;

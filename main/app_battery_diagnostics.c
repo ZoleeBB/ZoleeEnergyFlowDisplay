@@ -428,11 +428,12 @@ app_battery_eta_t app_battery_eta_estimate(const app_battery_eta_state_t *state,
         floor_pct = sample->loxone_min_soc_pct;
     else if (isfinite(min_soc_pct) && min_soc_pct > 0)
         floor_pct = fmin(90, min_soc_pct);
-    double usable_kwh = capacity_kwh * fmax(0, soc - floor_pct) / 100.0;
     if (state->battery_kw > APP_BATTERY_ETA_IDLE_KW)
     {
-        if (usable_kwh <= 0)
+        /* A párosítás szorzója azonos százaléknál is hagyhat kerekítési maradékot. */
+        if (soc - floor_pct <= 1e-10)
             return (app_battery_eta_t){.kind = APP_BATTERY_ETA_EMPTY, .floor_pct = floor_pct};
+        double usable_kwh = capacity_kwh * (soc - floor_pct) / 100.0;
         return eta_minutes(APP_BATTERY_ETA_TO_EMPTY, usable_kwh, state->battery_kw, floor_pct);
     }
     if (soc >= 99.5)
