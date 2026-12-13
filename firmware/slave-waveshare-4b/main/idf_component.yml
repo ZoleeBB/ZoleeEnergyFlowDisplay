@@ -7,3 +7,5 @@ dependencies:
   espressif/esp_wifi_remote: "0.14.*"
   espressif/zlib: "1.3.2~1"
   espressif/esp-sr: "2.6.0"
+  # Az esp-sr 2.6.0 a 3.3.16-ból hiányzó compile_register.cmake fájlt igényli.
+  espressif/esp-dl: "3.3.15"
