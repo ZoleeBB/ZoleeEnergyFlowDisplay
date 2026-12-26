@@ -239,6 +239,10 @@ function fill(data) {
     get('profile').value = data.profile || '';
     showProfile(true);
     get('battery').checked = !!data.battery;
+    for(const id of ['latitude','longitude']){
+        get(id).readOnly=!!data.sharedLocation;
+        get(id).title=data.sharedLocation?'Módosítás az általános beállításokban':'';
+    }
     get('latitude').value = data.latitude ?? '';
     get('longitude').value = data.longitude ?? '';
     get('master-program').replaceChildren();

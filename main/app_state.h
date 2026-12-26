@@ -41,7 +41,7 @@ typedef struct
     bool has_precipitation;
 
     int status;
-    bool night_mode;
+    bool night_mode, night_valid;
     bool energy_flow_disabled; /* BLE vezérlőállapot, nem energiaminta. */
     double battery_temperature_c;
     bool battery_temperature_valid;
@@ -77,7 +77,7 @@ typedef struct
 typedef struct
 {
     app_data_mode_t data_recept_mode;
-    bool energy_flow_disabled, standalone_night;
+    bool energy_flow_disabled, standalone_night, standalone_valid;
     bool loxone_configured;
     bool loxone_connected;
     int64_t loxone_connected_monotonic_us;

@@ -283,7 +283,7 @@ static void test_payload(void){
         cJSON *d=cJSON_Parse(payload);cJSON_ReplaceItemInObject(d,all[j],cJSON_CreateString("null"));
         char *text=cJSON_PrintUnformatted(d);assert(app_payload_parse(text,strlen(text),&result,error,sizeof(error))!=ESP_OK);
         cJSON_free(text);cJSON_ReplaceItemInObject(d,all[j],cJSON_CreateNull());text=cJSON_PrintUnformatted(d);
-        bool optional=(j>=5 && j<=8) || j==11;assert((app_payload_parse(text,strlen(text),&result,error,sizeof(error))==ESP_OK)==optional);
+        bool optional=(j>=5 && j<=8) || j==10 || j==11;assert((app_payload_parse(text,strlen(text),&result,error,sizeof(error))==ESP_OK)==optional);
         cJSON_free(text);cJSON_Delete(d);
     }
     cJSON *sensor = cJSON_Parse(payload);

@@ -8,6 +8,7 @@
 #include "app_ble_display_policy.h"
 #ifndef APP_INTERCOM_SLAVE
 #include "app_inverter.h"
+#include "app_sky.h"
 #endif
 #include "app_ble_protocol.h"
 #include "app_events.h"
@@ -382,6 +383,9 @@ static int64_t refresh_packets(int64_t now)
         sample = (app_energy_sample_t){.night_mode = runtime.standalone_night};
         valid = true; /* Csak a kódoló NightMode bemenete, nem mérési minta. */
     }
+#ifndef APP_INTERCOM_SLAVE
+    if (valid && runtime.time_synced) app_sky_apply(&sample, runtime.standalone_valid);
+#endif
     uint32_t timeout = app_state_source_timeout(&runtime, app_config_data_timeout(&s_config));
     app_ble_protocol_encode_timeout(
         valid ? &sample : NULL, &s_config, timeout,

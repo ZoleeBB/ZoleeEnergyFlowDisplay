@@ -912,7 +912,6 @@ esp_err_t app_loxone_request(const cJSON *body,bool save)
     if (ok && !r->config.presence.timeout_seconds)
         r->config.presence = s_saved.presence;
     r->config.energy_flow_disabled = s_energy_disabled;
-    if (ok && save && !strcmp(scope, "mappings") && !r->config.map[6].uuid[0]) ok = false;
     const cJSON *password=cJSON_GetObjectItemCaseSensitive(body,"password");
     if (!strcmp(scope, "mappings") || presence_scope)
         snprintf(r->config.password, sizeof(r->config.password), "%s", s_saved.password);

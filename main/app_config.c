@@ -419,6 +419,13 @@ static bool parse_config(
     /* Időkezelési szekció. */
     cJSON *time_cfg = slave ? NULL : get_object_section(root, "time", false, error, error_len);
     if (time_cfg) {
+        if (cJSON_GetObjectItemCaseSensitive(time_cfg, "latitude") ||
+            cJSON_GetObjectItemCaseSensitive(time_cfg, "longitude")) {
+            if (!read_double(time_cfg, "latitude", &cfg->time.latitude, -90, 90, true, error, error_len) ||
+                !read_double(time_cfg, "longitude", &cfg->time.longitude, -180, 180, true, error, error_len))
+                return false;
+            cfg->time.location_valid = true;
+        }
         if (!read_string(time_cfg, "ntp_server", cfg->time.ntp_server, sizeof(cfg->time.ntp_server), false, false, error, error_len) ||
             !read_string(time_cfg, "timezone", cfg->time.timezone, sizeof(cfg->time.timezone), false, false, error, error_len) ||
             !read_bool01(time_cfg, "auto_dst", &cfg->time.auto_dst, false, error, error_len) ||

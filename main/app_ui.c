@@ -16,6 +16,8 @@
 #ifndef APP_TEMPLATE_DESKTOP
 #include "app_ble_profile.h"
 #include "app_inverter.h"
+#include "app_sky.h"
+#include "esp_heap_caps.h"
 #include "app_inverter_schedule.h"
 #endif
 #include "app_slave_display_input.h"
@@ -2724,7 +2726,11 @@ static void runtime(void *arg)
         bool have = app_state_get_sample(&s);
         if (rt.energy_flow_disabled) s.night_mode = rt.standalone_night;
 #ifndef APP_TEMPLATE_DESKTOP
-        if (s_cfg.data_recept_mode == APP_DATA_INVERTER) (void)app_inverter_sun_now(&s);
+        if (s_cfg.data_recept_mode != APP_DATA_SLAVE && rt.time_synced) {
+            app_sky_tick();
+            if (s_cfg.data_recept_mode == APP_DATA_INVERTER) (void)app_inverter_sun_now(&s);
+            app_sky_apply(&s, rt.standalone_valid);
+        }
         if (s_cfg.data_recept_mode == APP_DATA_SLAVE) (void)app_ble_seed_slave_backlight(NULL, now, &s.night_mode);
 #endif
         if (have)

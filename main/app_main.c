@@ -261,6 +261,7 @@ static void __attribute__((noinline)) app_boot(void)
         s_config.data_seed_enabled = false;
         app_events_add(APP_EVENT_WARNING, "A BLE profil nem olvasható, az adatmegosztás szünetel.");
     }
+    app_location_init(&s_config);
     app_state_set_data_mode(s_config.data_recept_mode);
     app_state_set_energy_flow_disabled(s_config.energy_flow_disabled, false);
     app_state_set_config_ok(true);
