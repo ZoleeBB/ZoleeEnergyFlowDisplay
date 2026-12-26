@@ -8,6 +8,7 @@
 #include "app_ble_display_policy.h"
 #ifndef APP_INTERCOM_SLAVE
 #include "app_inverter.h"
+#include "app_sky.h"
 #endif
 #include "app_ble_protocol.h"
 #include "app_events.h"
@@ -220,6 +221,24 @@ static int read_profile(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctx
 #include "app_ble_intercom_server.inc"
 #endif
 
+#ifndef APP_INTERCOM_SLAVE
+#include "app_moon_wire.h"
+static const ble_uuid128_t s_moon_uuid = SEED_UUID(0x0b);
+
+static int read_moon(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)attr;
+    (void)arg;
+    if (ctxt->op != BLE_GATT_ACCESS_OP_READ_CHR) return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+    if (!security_authenticated(conn)) return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+    app_moon_t moon;
+    app_sky_get(&moon);
+    uint8_t bytes[MOON_BYTES];
+    moon_encode(&moon, bytes);
+    return os_mbuf_append(ctxt->om, bytes, sizeof(bytes)) ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
+}
+#endif
+
 static struct ble_gatt_chr_def s_characteristics[] = {
     {
         .uuid = &s_energy_uuid.u,
@@ -269,6 +288,11 @@ static struct ble_gatt_chr_def s_characteristics[] = {
                  BLE_GATT_CHR_F_READ_AUTHEN,
         .min_key_size = 16,
     },
+#ifndef APP_INTERCOM_SLAVE
+    {.uuid = &s_moon_uuid.u, .access_cb = read_moon,
+     .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN,
+     .min_key_size = 16},
+#endif
 #if defined(APP_INTERCOM_DISTRIBUTED) && !defined(APP_INTERCOM_SLAVE)
     {.uuid = &s_intercom_uuid.u, .access_cb = access_intercom,
      .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_READ_ENC |
@@ -382,6 +406,9 @@ static int64_t refresh_packets(int64_t now)
         sample = (app_energy_sample_t){.night_mode = runtime.standalone_night};
         valid = true; /* Csak a kódoló NightMode bemenete, nem mérési minta. */
     }
+#ifndef APP_INTERCOM_SLAVE
+    if (valid && runtime.time_synced) app_sky_apply(&sample, runtime.standalone_valid);
+#endif
     uint32_t timeout = app_state_source_timeout(&runtime, app_config_data_timeout(&s_config));
     app_ble_protocol_encode_timeout(
         valid ? &sample : NULL, &s_config, timeout,

@@ -129,6 +129,47 @@ static bool decode_profile(app_inverter_settings_t *s, size_t size)
     return true;
 }
 
+/* Indítás után csak olvassuk. Régi NVS-profilból más üzemmódban is
+ * átvehető a hely, a teljes inverterprofil tartós RAM-foglalása nélkül. */
+static bool shared_location;
+static double shared_lat, shared_lon;
+
+void app_location_init(app_config_t *cfg)
+{
+    if (cfg->data_recept_mode == APP_DATA_SLAVE) return;
+    if (!cfg->time.location_valid) {
+        nvs_handle_t h;
+        if (nvs_open("inverter_v4", NVS_READONLY, &h) == ESP_OK) {
+            app_inverter_settings_t *v = ps_alloc(sizeof(*v));
+            size_t len = sizeof(*v);
+            if (v && nvs_get_blob(h, "profile1", v, &len) == ESP_OK && decode_profile(v, len) &&
+                v->driver.profile[0] && fabs(v->latitude) <= 90 && fabs(v->longitude) <= 180) {
+                cfg->time.latitude = v->latitude;
+                cfg->time.longitude = v->longitude;
+                cfg->time.location_valid = true;
+            }
+            free(v);
+            nvs_close(h);
+        }
+        /* A régi, még nem mentett közös hely inverter módban élőben változhat. */
+        if (cfg->data_recept_mode == APP_DATA_INVERTER) return;
+    }
+    shared_location = cfg->time.location_valid;
+    shared_lat = cfg->time.latitude;
+    shared_lon = cfg->time.longitude;
+}
+
+bool app_location_get(double *lat, double *lon)
+{
+    if (shared_location) {
+        *lat = shared_lat;
+        *lon = shared_lon;
+        return true;
+    }
+    uint32_t generation;
+    return app_inverter_settings_coords(lat, lon, &generation);
+}
+
 bool app_inverter_settings_open(void)
 {
     if (!direct_master()) return false;
@@ -390,7 +431,7 @@ bool app_inverter_settings_coords(double *lat, double *lon, uint32_t *generation
     if (!atomic_load(&mux)) return false;
     lock();
     bool ok = active && active->driver.profile[0];
-    if (ok) { *lat = active->latitude; *lon = active->longitude; *generation = revision; }
+    if (ok) { *lat = shared_location ? shared_lat : active->latitude; *lon = shared_location ? shared_lon : active->longitude; *generation = revision; }
     app_inverter_settings_unlock();
     return ok;
 }
@@ -469,7 +510,11 @@ static cJSON *web_settings(bool status_only)
     ADD(String,"user",c->user); ADD(Bool,"hasKey",c->key[0]); ADD(Bool,"hasSecret",c->secret[0]);
     ADD(Number,"port",c->port); ADD(Number,"unit",c->unit); ADD(Bool,"battery",c->battery);
     ADD(String,"trustedPem",active->pem);
-    if (c->profile[0]) { ADD(Number,"latitude",active->latitude); ADD(Number,"longitude",active->longitude); }
+    if (shared_location) {
+        ADD(Number,"latitude",shared_lat);
+        ADD(Number,"longitude",shared_lon);
+        ADD(Number,"sharedLocation",1);
+    } else if (c->profile[0]) { ADD(Number,"latitude",active->latitude); ADD(Number,"longitude",active->longitude); }
 #undef ADD
     cJSON *discoverable = cJSON_AddArrayToObject(o, "discoverable");
     if (!discoverable) goto fail;

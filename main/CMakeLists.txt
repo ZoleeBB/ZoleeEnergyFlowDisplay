@@ -55,6 +55,8 @@ idf_component_register(
         "app_inverter_neighbor.c"
         "app_inverter_mdns.c"
         "app_inverter_weather.c"
+        "app_moon.c"
+        "app_sky.c"
         "app_inverter_solar.cpp"
         "third_party/SolarCalculator/SolarCalculator.cpp"
         "app_inverter_http.c"

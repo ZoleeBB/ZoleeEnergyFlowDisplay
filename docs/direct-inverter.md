@@ -95,7 +95,7 @@ A felhőknél a kijelző a szolgáltatói mérés időpontját használja. Ismé
 
 ## Nappálya, időjárás és éjszakai mód
 
-A Master a koordinátákból és szinkronizált órájából helyben számolja a Nap irányát, magasságát, a napkeltét és a napnyugtát. Ellenőrizd a kijelző telephelyének időzónáját. A Master és a Slave éjszakai témája a napnyugta percében bekapcsol, a napkelte percében nappalira vált. A felhős időjárás kiesése ezt a számítást nem érinti. A számítás alapja a beépített, MIT-licencű [SolarCalculator](https://github.com/jpb10/SolarCalculator/tree/d7fb0005e3fbe288348c372c6adb76614ab2e254).
+A közös [földrajzi helybeállítás](solar-journey-acceptance.md) elsőbbséget kap a régi inverterprofil koordinátáival szemben. A Master a koordinátákból és szinkronizált órájából helyben számolja a Nap irányát, magasságát, a napkeltét és a napnyugtát. Ellenőrizd a kijelző telephelyének időzónáját. A Master és a Slave éjszakai témája a napnyugta percében bekapcsol, a napkelte percében nappalira vált. A felhős időjárás kiesése ezt a számítást nem érinti. A számítás alapja a beépített, MIT-licencű [SolarCalculator](https://github.com/jpb10/SolarCalculator/tree/d7fb0005e3fbe288348c372c6adb76614ab2e254).
 
 A Master a két koordinátát küldi az Open-Meteónak. A válaszból a külső hőmérséklet, páratartalom, szélsebesség, csapadék és közvetlen napsugárzás használható. A csapadékjelzés a környék modellezett időjárását mutatja. 45 percnél régebbi adathoz a kijelző elrejti az időjárási értékeket. A publikus végpont a szolgáltató ingyenes, nem kereskedelmi feltételeivel használható. A mérések forrásmegjelölése **Weather data by Open-Meteo**, az adatok licence CC BY 4.0. [Időjárási API](https://open-meteo.com/en/docs) · [Felhasználási feltételek](https://open-meteo.com/en/terms)
 

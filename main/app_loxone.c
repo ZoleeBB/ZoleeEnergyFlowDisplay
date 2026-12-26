@@ -732,8 +732,9 @@ static void worker(void *arg)
             }
             if (s_energy_disabled)
             {
-                if (s_values.seen[6] && (s_values.value[6] == 0 || s_values.value[6] == 1))
-                    app_state_set_energy_flow_disabled(true, s_values.value[6] == 1);
+                bool valid = active->map[6].uuid[0] && s_values.seen[6] &&
+                             (s_values.value[6] == 0 || s_values.value[6] == 1);
+                app_state_standalone_signal(valid, valid && s_values.value[6] == 1);
                 status("Loxone Otthon adatkapcsolat működik.");
             }
             if(!s_energy_disabled && now-last_sample>=5000000LL&&now-s_last_response<LX_KEEPALIVE_US*3) {
@@ -912,7 +913,6 @@ esp_err_t app_loxone_request(const cJSON *body,bool save)
     if (ok && !r->config.presence.timeout_seconds)
         r->config.presence = s_saved.presence;
     r->config.energy_flow_disabled = s_energy_disabled;
-    if (ok && save && !strcmp(scope, "mappings") && !r->config.map[6].uuid[0]) ok = false;
     const cJSON *password=cJSON_GetObjectItemCaseSensitive(body,"password");
     if (!strcmp(scope, "mappings") || presence_scope)
         snprintf(r->config.password, sizeof(r->config.password), "%s", s_saved.password);

@@ -112,6 +112,36 @@ static void slave_diagnostics(void)
                       s_master_rssi);
 }
 
+#ifndef APP_INTERCOM_SLAVE
+static uint16_t remote_moon, moon_length;
+static int64_t moon_due;
+static uint8_t moon_bytes[MOON_BYTES];
+static bool moon_reading;
+
+static int receive_moon(uint16_t conn, const struct ble_gatt_error *error,
+                        struct ble_gatt_attr *attr, void *arg)
+{
+    (void)arg;
+    if (conn != s_master || !moon_reading) return 0;
+    if (!error->status && attr) {
+        size_t n = OS_MBUF_PKTLEN(attr->om);
+        if (attr->offset == moon_length && n <= sizeof(moon_bytes) - moon_length &&
+            !os_mbuf_copydata(attr->om, 0, n, moon_bytes + moon_length)) {
+            moon_length += n;
+            return 0;
+        }
+    }
+    app_moon_t moon;
+    if (error->status == BLE_HS_EDONE && security_authenticated(conn) &&
+        moon_length == MOON_BYTES && moon_decode(moon_bytes, &moon)) {
+        app_sky_publish(&moon);
+        moon_due = esp_timer_get_time() + 30000000;
+    }
+    moon_reading = false;
+    return 0;
+}
+#endif
+
 static void slave_reset(void)
 {
     slave_stats_reset();
@@ -126,6 +156,12 @@ static void slave_reset(void)
     memset(s_remote_defs, 0, sizeof(s_remote_defs));
     s_remote_profile = s_remote_v4_profile = 0;
     s_remote_stats = 0;
+#ifndef APP_INTERCOM_SLAVE
+    remote_moon = 0;
+    moon_reading = false;
+    moon_due = 0;
+    app_sky_publish(&(app_moon_t){0});
+#endif
     s_profile_reading = s_profile_waiting = false;
     s_profile_accepted = false;
     s_profile_length = 0;
@@ -278,6 +314,10 @@ static void slave_try_frame(int64_t now)
     }
     s_source_disabled = false;
     /* Heartbeat nem új mérés: az eredeti minta idejét/korát nem fiatalítjuk. */
+#ifndef APP_INTERCOM_SLAVE
+    if (new_frame && sample.received_epoch_s == s_applied_sample_epoch)
+        app_state_refresh_sky(&sample);
+#endif
     if (sample.received_epoch_s <= s_applied_sample_epoch)
         return;
     if (sample.received_epoch_s > clock.epoch_ms / 1000 + 5)
@@ -451,6 +491,10 @@ static int slave_characteristic(uint16_t conn,
             s_remote_intercom_profile = chr->val_handle;
         if (ble_uuid_cmp(&chr->uuid.u, &s_intercom_extras_uuid.u) == 0 && (chr->properties & BLE_GATT_CHR_PROP_READ))
             s_remote_intercom_extras = chr->val_handle;
+#endif
+#ifndef APP_INTERCOM_SLAVE
+        if (!ble_uuid_cmp(&chr->uuid.u, &s_moon_uuid.u) && (chr->properties & BLE_GATT_CHR_PROP_READ))
+            remote_moon = chr->val_handle;
 #endif
         const ble_uuid128_t *uuids[] = {&s_energy_uuid, &s_weather_uuid, &s_clock_uuid};
         if (ble_uuid_cmp(&chr->uuid.u, &s_presence_uuid.u) == 0 &&
@@ -643,7 +687,7 @@ static void slave_poll(int64_t now)
         }
         if (!s_intercom_reading && !s_presence_reading && (!slave_intercom_available() || s_intercom_next > now))
 #else
-        if (!s_presence_reading)
+        if (!s_presence_reading && !moon_reading)
 #endif
             slave_stats_poll(now);
         if (s_profile_waiting && app_ble_profile_ready())
@@ -659,6 +703,8 @@ static void slave_poll(int64_t now)
         if (
 #ifdef APP_INTERCOM_SLAVE
             !s_intercom_reading &&
+#else
+            !moon_reading &&
 #endif
             s_slave_ready && !s_profile_reading && !s_profile_waiting && !s_presence_reading && !slave_stats_busy() && now >= s_profile_next_read)
             slave_read_profile();
@@ -673,8 +719,20 @@ static void slave_poll(int64_t now)
         slave_try_frame(now);
 #ifdef APP_INTERCOM_SLAVE
         if (!s_intercom_reading)
+#else
+        if (!moon_reading)
 #endif
             slave_presence_poll(now);
+#ifndef APP_INTERCOM_SLAVE
+        if (remote_moon && s_slave_ready && !moon_reading && !s_presence_reading &&
+            !s_profile_reading && !s_profile_waiting && !slave_stats_busy() && now >= moon_due) {
+            moon_due = now + 5000000;
+            moon_length = 0;
+            moon_reading = true;
+            if (ble_gattc_read_long(s_master, remote_moon, 0, receive_moon, NULL))
+                moon_reading = false;
+        }
+#endif
         int8_t rssi;
         if (ble_gap_conn_rssi(s_master, &rssi) == 0)
             s_master_rssi = rssi;

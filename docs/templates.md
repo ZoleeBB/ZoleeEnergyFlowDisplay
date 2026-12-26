@@ -15,7 +15,7 @@ Az eredeti nézet a firmware része, mindig elérhető. A választható elrendez
 | `06-energy-orbit` | Energiakör: saját energiaudvar, három ívelt energiaút, 24 órás napállás-idővonal |
 | `07-energy-ledger` | Energiafőkönyv: most/ma táblázat, tároló és export összesítők |
 | `08-statistics` | Energiastatisztika: öt napi grafikon, heti/havi oszlopok, élő számok és pénzügyek |
-| `09-solar-journey` | Nap pálya: 24 órás napjárás, nappali/éjszakai ház, termelési grafikon és energiaáramlás; érvényes `SunPosition` szükséges |
+| `09-solar-journey` | Nap pálya: 24 órás napjárás, nappali/éjszakai ház, termelési grafikon és energiaáramlás; helyi vagy külső napadatok, érintéssel elérhető [holdjárás](solar-journey-acceptance.md) |
 | `10-battery-diagnostics` | [Akku diagnosztika](battery-diagnostics.md): mért energia/SOC, kapacitásbecslés, párosított hatásfok és megfigyelt ciklusok |
 | `11-electric-car` | [Elektromos autó](electric-car.md): csak közvetlen Loxone módban; élő töltés, mai kWh és becsült napelemes arány |
 
@@ -35,7 +35,7 @@ nem késlelteti a lapozást; sikertelen írást a következő kör újrapróbál
 a beépített nézet jelenik meg. SD-íráshiba esetén az aktuális munkamenetben a
 választás működik, de az újraindítás utáni megőrzés nem garantálható.
 
-A `NightMode` adatmező választja a `light`/`dark` témát. Lapozás ezt nem módosítja.
+A külső `NightMode` vagy a [helyi tartalékszámítás](solar-journey-acceptance.md) választja a `light`/`dark` témát. Lapozás ezt nem módosítja.
 A Wi-Fi/MQTT/adathiány/indítás/végzetes hiba oldalak közösek. Helyreálláskor az
 aktuális elrendezés az adatcsomag szerinti témával tér vissza. A sablonok a
 közös SD-hibajelzést is megkapják. Minden adat a meglévő fogadási/statisztikai
@@ -157,7 +157,7 @@ közös lapjelzőnek/SD-hibajelzésnek szabadon hagyni.
 | `gauge` | Köríves mérő: `source`, `max` (alapérték 15), `color`, `background` |
 | `flow` | `source`, `color`, `radius` (vonalvastagság), relatív `{x,y}` pontok: alapból 2–8 pontos `polyline`; `curve: "bezier"` esetén 4 vagy 7 vezérlőpont |
 | `chart` | `kind`: `production`, `consumption`, `grid`, `battery`, `soc`, `week`, `month`, `solar_hourly`; minimum 150×100. `solar_hourly`: 24 órás, tényleges kWh-s, zöld/sárga (helyi/tárolt és export) oszlopok. |
-| `solar_disc` | Opcionális nappálya-korong (LVGL); `center_x`, `center_y`, `radius_x`, `radius_y`, `glow`; hiányzó `SunPosition` esetén elrejtendő |
+| `solar_disc` | Opcionális nappálya-korong (LVGL); `center_x`, `center_y`, `radius_x`, `radius_y`, `glow`; helyi és külső napadatok hiányában elrejtendő |
 
 Színek: `#RRGGBB`. Átlátszóság: 0–255. Betűméretek: 12, 16, 20, 28;
 48 és 96 csak numerikus élő adathoz, órához/dátumhoz. Ezek számjegyeket és
@@ -338,7 +338,7 @@ Az időjárásikon akkor látható, ha hőmérséklet, napsugárzás és csapad�
 
 ## 09 – Nap pálya
 
-A téma jóváhagyott, külön nappali/éjszakai napelemes házfotót használ. A világos vagy sötét hátteret a kijelző éjszakai módja (`NightMode`) választja ki. A Nap a kijelző helyi órája szerint a napkelte percében jelenik meg a felső íven, a Hold a napnyugta percében az alsó íven. Ha napnyugta előtt váltasz sötét témára, a Nap a sötét házfotó felett folytatja az útját. A háttérhez kalibrált v27-es pálya nappal 50, éjszaka 44 pontból áll. A v18-as csomagban csak a napnyugta előtti nappali szakasz kapott sűrűbb illesztést; a reggeli/déli és az éjszakai geometria változatlan. Érvényes naphelyzet nélkül a lapozás átugorja a témát.
+A téma jóváhagyott, külön nappali/éjszakai napelemes házfotót használ. A világos vagy sötét hátteret a kijelző éjszakai módja (`NightMode`) választja ki. A Nap a kijelző helyi órája szerint a napkelte percében jelenik meg a felső íven, majd napnyugtakor kékesfehéren folytatja az alsó íven. A Hold a felső ívet járja holdkeltétől holdnyugtáig. Ha napnyugta előtt váltasz sötét témára, a Nap a sötét házfotó felett folytatja az útját. A háttérhez kalibrált v27-es pálya nappal 50, éjszaka 44 pontból áll. A v18-as csomagban csak a napnyugta előtti nappali szakasz kapott sűrűbb illesztést; a reggeli/déli és az éjszakai geometria változatlan. Érvényes naphelyzet nélkül a lapozás átugorja a témát.
 
 A v17-es akkukártya SOC-sávja `soc_four_bands: true` beállítást használ:
 30% alatt piros, 30–50% narancs, 50–70% citromsárga, 70% fölött zöld.
@@ -349,11 +349,11 @@ maximális méret marad. Minden méretnél teljesen elhalványul a ciklus végé
 nulla termelésnél nem látszik. Külön sugárvonalak nincsenek.
 A SOC-sáv vékony körvonalat és kontrasztosabb üres hátteret kapott;
 a napkelte-kártya a felirataival együtt további 15 px-szel balra került. Az éjszakai korong
-képe állandó, csak a holdudvar kap 4,2 másodperces légző animációt.
-A holdudvar kitöltése 22–38/255 fedettségű; nap→hold és hold→nap váltáskor
+képe állandó, csak a fényudvar kap 4,2 másodperces légző animációt.
+A fényudvar kitöltése 22–38/255 fedettségű; ívváltáskor
 a helyi órához és a napadatokhoz igazodik. A firmware javítja
 a sablonanimáció korábban elavult mérési mintáját is. A v19-es ZIP geometriája
-változatlan, előnézete az erősebb holdudvart mutatja.
+változatlan, előnézete az erősebb fényudvart mutatja.
 A gyári v27-es SD-csomag a firmware frissítése után mindkét égitestet meg tudja jeleníteni világos és sötét témában is. [Nap pálya és adatforrásai](solar-journey-acceptance.md)
 
 ## Mentett előnézeti képek

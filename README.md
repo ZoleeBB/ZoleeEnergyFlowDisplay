@@ -13,6 +13,8 @@ energiaútjait és statisztikáit mutatja, nappali és éjszakai megjelenéssel.
 Adatfogadás: **MQTT, HTTP POST, közvetlen Loxone, Közvetlen inverter vagy Bluetooth Slave**.
 A beállítás, frissítés és diagnosztika helyi webfelületen érhető el.
 
+A [Nap pálya és holdjárás](docs/solar-journey-acceptance.md) témában a Nap vagy a Hold megérintésével ellenőrizheted a kelési és nyugvási időket, a holdfázist és a következő telihold, újhold időpontját. A Master a megadott földrajzi helyből és a pontos időből számol.
+
 [Első indítás](#első-indítás) · [Funkciók](#funkciók-és-üzemmódok) ·
 [Téma-előnézetek](#téma-előnézetek) · [Dokumentáció](#dokumentáció) · [Verziók](#verziók)
 

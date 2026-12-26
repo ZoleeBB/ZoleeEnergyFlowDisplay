@@ -34,6 +34,9 @@ static struct {
     const lv_image_dsc_t *sun, *moon;
     bool daylight;
 } solar_journey;
+#ifndef APP_TEMPLATE_DESKTOP
+static void moon_bind(lv_obj_t *obj);
+#endif
 static bool template_enter_transition;
 static bool template_loading_requested;
 static bool template_waiting_for_load;
@@ -804,6 +807,20 @@ static void template_apply(void){
     template_switch.apply_us+=esp_timer_get_time()-apply_started;
     snprintf(template_switch.id,sizeof(template_switch.id),"%s",template_view.id);
 }
+/* A mozgó égitestek és az energiautak nem fedhetik el az állapotjelzést. */
+static void template_status_front(void)
+{
+    for (unsigned j = 0; j < template_node_count; j++)
+    {
+        template_node_t *node = &template_nodes[j];
+        if (!node->bubble)
+            continue;
+        lv_obj_move_foreground(node->bubble);
+        if (node->detail)
+            lv_obj_move_foreground(node->detail);
+        lv_obj_move_foreground(node->obj);
+    }
+}
 static void template_build(bool night){
     int64_t build_started=esp_timer_get_time();
     clear();template_flow_release_paths();template_node_count=0;template_chart_time=0;
@@ -1035,6 +1052,11 @@ static void template_build(bool night){
         }
         if(node->obj){lv_obj_remove_flag(node->obj,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);lv_obj_add_flag(node->obj,LV_OBJ_FLAG_GESTURE_BUBBLE);}
     }
+#ifndef APP_TEMPLATE_DESKTOP
+    /* Az általános elemépítés a dekorációk érintését letiltja. A Napot
+     * utána kötjük be, így az alsó és a felső íven is elérhető marad. */
+    if (solar_journey.node && solar_journey.node->obj) moon_bind(solar_journey.node->obj);
+#endif
     /* A pontok mindig a többi grafikus elem fölé kerülnek.
      * Egy később létrehozott energiaút sem fedheti el őket. */
     for(unsigned j=0;j<template_node_count;j++){
@@ -1048,17 +1070,7 @@ static void template_build(bool night){
         const char *type=ts(node->spec,"type");
         if((!strcmp(type,"image")||!strcmp(type,"pulse"))&&cJSON_IsTrue(cJSON_GetObjectItem(node->spec,"foreground")))lv_obj_move_foreground(node->obj);
     }
-    /* A mozgó napkorong és az energiautak nem fedhetik el az állapotjelzést. */
-    for (unsigned j = 0; j < template_node_count; j++)
-    {
-        template_node_t *node = &template_nodes[j];
-        if (!node->bubble)
-            continue;
-        lv_obj_move_foreground(node->bubble);
-        if (node->detail)
-            lv_obj_move_foreground(node->detail);
-        lv_obj_move_foreground(node->obj);
-    }
+    template_status_front();
     unsigned n=template_view.catalogue_count;
     for(unsigned i=0;i<n;i++)shape(s_dash,640-(int)n*10+(int)i*20,781,7,7,i==template_view.catalogue_index?tone(GREEN,night):(night?0x53626A:0xC8CFD4),LV_RADIUS_CIRCLE);
     s_sd_warn=lbl(s_dash,tr("SD-kártya hiba","SD card error"),20,776,APP_FONT_12,ORANGE);
@@ -1162,6 +1174,43 @@ static void template_solar_halo(template_node_t *node,const app_energy_sample_t 
         bg_opa_if_changed(node->detail,daylight?(pv>0?(lv_opa_t)lroundf(110.f*(1.f-node->phase)):0):(lv_opa_t)(22+16*wave),0);
     }
 }
+/* Azonos ívhossz szerinti interpoláció mindkét égitesthez. */
+static void journey_point(const cJSON *arc, double travel, int *x, int *y)
+{
+    double length=0.;
+    const cJSON *prev=NULL,*pt=NULL;
+    cJSON_ArrayForEach(pt,arc){
+        if(prev)length+=hypot((double)(tn(pt,"x",0)-tn(prev,"x",0)),
+                               (double)(tn(pt,"y",0)-tn(prev,"y",0)));
+        prev=pt;
+    }
+    double target=length*travel;
+    int cx=tn(cJSON_GetArrayItem(arc,0),"x",452);
+    int cy=tn(cJSON_GetArrayItem(arc,0),"y",383);
+    prev=NULL;
+    cJSON_ArrayForEach(pt,arc){
+        if(prev){
+            double dx=tn(pt,"x",0)-tn(prev,"x",0);
+            double dy=tn(pt,"y",0)-tn(prev,"y",0);
+            double dist=hypot(dx,dy);
+            if(target<=dist){
+                double ratio=dist>0?fmax(0.,fmin(1.,target/dist)):0.;
+                cx=(int)lround(tn(prev,"x",0)+dx*ratio);
+                cy=(int)lround(tn(prev,"y",0)+dy*ratio);
+                break;
+            }
+            target-=dist;
+            cx=tn(pt,"x",cx);cy=tn(pt,"y",cy);
+        }
+        prev=pt;
+    }
+    *x = cx;
+    *y = cy;
+}
+
+#ifndef APP_TEMPLATE_DESKTOP
+#include "app_moon_ui.inc"
+#endif
 static void template_update(const app_energy_sample_t *s,const app_stats_snapshot_t *stats){
     /* A sablonok is az aktuális csomagot adják át az animációs timernek. */
     s_animation_sample=*s;
@@ -1201,6 +1250,9 @@ static void template_update(const app_energy_sample_t *s,const app_stats_snapsho
         /* A figyelmeztető státusz és az árnyéka normál üzemben együtt tűnjön el. */
         if (!strcmp(source, "status") && cJSON_IsTrue(cJSON_GetObjectItem(e, "hide_when_normal")))
             visible = s->status != 1;
+#ifndef APP_TEMPLATE_DESKTOP
+        if (node == solar_journey.node && !visible) moon_track(e, 0, 0, s->night_mode, false);
+#endif
         visible = visible && !(missing & node->needs);
         weather_visibility(node->obj,visible);
         if(node->detail)weather_visibility(node->detail,visible);
@@ -1256,33 +1308,8 @@ static void template_update(const app_energy_sample_t *s,const app_stats_snapsho
             int px,py;
             const cJSON *arc=cJSON_GetObjectItem(e,daylight?"day_path":"night_path");
             if(cJSON_IsArray(arc)&&cJSON_GetArraySize(arc)>=2){
-                double length=0.;
-                const cJSON *prev=NULL,*pt=NULL;
-                cJSON_ArrayForEach(pt,arc){
-                    if(prev)length+=hypot((double)(tn(pt,"x",0)-tn(prev,"x",0)),
-                                           (double)(tn(pt,"y",0)-tn(prev,"y",0)));
-                    prev=pt;
-                }
-                double target=length*travel;
-                int cx=tn(cJSON_GetArrayItem(arc,0),"x",452);
-                int cy=tn(cJSON_GetArrayItem(arc,0),"y",383);
-                prev=NULL;
-                cJSON_ArrayForEach(pt,arc){
-                    if(prev){
-                        double dx=tn(pt,"x",0)-tn(prev,"x",0);
-                        double dy=tn(pt,"y",0)-tn(prev,"y",0);
-                        double dist=hypot(dx,dy);
-                        if(target<=dist){
-                            double ratio=dist>0?fmax(0.,fmin(1.,target/dist)):0.;
-                            cx=(int)lround(tn(prev,"x",0)+dx*ratio);
-                            cy=(int)lround(tn(prev,"y",0)+dy*ratio);
-                            break;
-                        }
-                        target-=dist;
-                        cx=tn(pt,"x",cx);cy=tn(pt,"y",cy);
-                    }
-                    prev=pt;
-                }
+                int cx, cy;
+                journey_point(arc, travel, &cx, &cy);
                 px=cx-tn(e,"w",40)/2;py=cy-tn(e,"h",40)/2;
             }else{
                 /* A régi sablonok ellipszis módja megmarad. */
@@ -1297,6 +1324,9 @@ static void template_update(const app_energy_sample_t *s,const app_stats_snapsho
                 int pad=(lv_obj_get_width(node->detail)-tn(e,"w",40))/2;
                 lv_obj_set_pos(node->detail,px-pad,py-pad);
             }
+#ifndef APP_TEMPLATE_DESKTOP
+            if (journey) moon_track(e, px+tn(e,"w",42)/2, py+tn(e,"h",42)/2, s->night_mode, true);
+#endif
             if(journey ? !solar_journey.sun : !*ts(e,"file")){
                 uint32_t disc_color=daylight?0xFFD23B:0x78BFEF;
                 bg_color_if_changed(node->obj,c(disc_color),0);

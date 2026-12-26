@@ -70,5 +70,12 @@ vm.runInContext(fs.readFileSync('assets/web/settings.js','utf8')+'\nglobalThis.a
  assert(!nodes.get('save').disabled);
  assert.equal(sandbox.api.values().DataReceptMode,'inverter');
  assert(!Object.hasOwn(sandbox.api.values(),'setup_pending'));
+ const lat=nodes.get('time.latitude'),lon=nodes.get('time.longitude');
+ lat.onpaste({preventDefault(){},clipboardData:{getData:()=> '47.4979, 19.0402'}});
+ assert.equal(sandbox.api.values().time.latitude,47.4979);
+ assert.equal(sandbox.api.values().time.longitude,19.0402);
+ lon.value='181';assert.throws(()=>sandbox.api.values());
+ lon.value='';assert.throws(()=>sandbox.api.values());
+ lat.value='';assert(!Object.hasOwn(sandbox.api.values().time,'latitude'));
  console.log('PASS: actual settings JS switches Slave without Wi-Fi/MQTT/NTP, prevents relay mode and saves canonical config');
 })().catch(error=>{console.error(error);process.exitCode=1;});

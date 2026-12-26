@@ -53,6 +53,8 @@ typedef struct
 typedef struct
 {
     char ntp_server[APP_NTP_SERVER_MAX];
+    double latitude, longitude;
+    bool location_valid;
     char timezone[APP_TIMEZONE_MAX];
     bool auto_dst;
     int32_t utc_offset_minutes;

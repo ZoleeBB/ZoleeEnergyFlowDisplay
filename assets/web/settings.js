@@ -10,6 +10,9 @@ const definitions=[
 ['NTP és idő',[
 ['time.ntp_server','NTP kiszolgáló'],['time.timezone','Időzóna'],['time.auto_dst','Automatikus nyári időszámítás','bool'],['time.utc_offset_minutes','UTC eltolás (perc)','integer'],
 ['time.startup_retry_seconds','Indulási újrapróbálkozás (másodperc)','integer'],['time.resync_hours','Újraszinkronizálás (óra)','integer'],['time.background_retry_minutes','Háttér újrapróbálkozás (perc)','integer']]],
+['Földrajzi hely – Nap és Hold',[
+['time.latitude','Földrajzi szélesség (°) – ide illeszthető a Google Térkép koordinátapárja','coord'],
+['time.longitude','Földrajzi hosszúság (°)','coord']]],
 ['MQTT',[
 ['mqtt.broker','Broker cím'],['mqtt.port','Port','integer'],['mqtt.topic','Topic'],['mqtt.username','Felhasználónév'],
 ['mqtt.password','MQTT jelszó','secret'],['mqtt.data_timeout_seconds','Adat időtúllépés (másodperc)','integer'],['mqtt.reconnect_seconds','Újracsatlakozás (másodperc)','integer']]],
@@ -82,6 +85,7 @@ function updateVisibility(){
  const disabled=byPath('EnergyFlowDisabled');disabled.disabled=mode!=='loxone';if(mode!=='loxone')disabled.checked=false;
  sections.get('mqtt.broker').hidden=mode!=='mqtt';
  sections.get('http.data_timeout_seconds').hidden=mode!=='http';
+ sections.get('time.latitude').hidden=slave;
  sections.get('time.ntp_server').hidden=slave;
  byPath('slave-wifi-hint').hidden=!slave;
  byPath('presence-settings-hint').hidden=mode!=='loxone';
@@ -94,14 +98,25 @@ function updateVisibility(){
 byPath('DataReceptMode').onchange=updateVisibility;
 byPath('DataSeedEnabled').onchange=updateVisibility;
 function fill(){for(const [path,type] of fieldTypes){const e=byPath(path),value=nestedGet(state,path);if(type==='bool')e.checked=!!value;else e.value=(value == null ? '' : value);if(type==='secret'){const clear=byPath(path+'__clear');clear.checked=false;e.disabled=false;}}if(state.setup_pending)byPath('DataReceptMode').value='';updateVisibility();}
+byPath('time.latitude').addEventListener('paste',event=>{
+ const pair=event.clipboardData?.getData('text')?.trim().match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+ if(pair){event.preventDefault();byPath('time.latitude').value=pair[1];byPath('time.longitude').value=pair[2];}
+});
 function values(){const result=structuredClone(state);delete result.setup_pending;for(const [path,type] of fieldTypes){
  const input=byPath(path);let value;
- if(type==='bool')value=input.checked?1:0;
+ if(type==='coord'){
+  const raw=String(input.value).trim().replace(',','.');
+  if(!raw){delete result.time[path.split('.')[1]];continue;}
+  value=Number(raw);
+  if(!/^[+-]?\d+(?:\.\d+)?$/.test(raw)||Math.abs(value)>(path==='time.latitude'?90:180))throw Error('Érvénytelen földrajzi koordináta.');
+ }else if(type==='bool')value=input.checked?1:0;
  else if(type==='integer'||type==='number'||type==='rotation')value=Number(input.value);
  else if(type==='secret')value=byPath(path+'__clear').checked?'':(input.value||null);
  else value=input.value;
  nestedSet(result,path,value);
- }return result;
+ }
+ if((result.time.latitude==null)!==(result.time.longitude==null))throw Error('Mindkét koordinátát add meg.');
+ return result;
 }
 async function load(){message.textContent='Beállítások betöltése…';try{const response=await fetch('/api/settings',{cache:'no-store'});if(!response.ok)throw Error(await response.text());state=await response.json();fill();message.textContent=state.setup_pending?'Első beállítás. Válassz adatfogadási módot, ellenőrizd a beállításokat, majd mentsd őket a kijelző indításához.':state.cardless_slave?'SD nélküli Slave: csak Rendszer téma; beállítások a belső tárban.':'';}catch(e){message.textContent='Betöltési hiba: '+e.message;save.disabled=true;}}
 form.addEventListener('submit',async event=>{event.preventDefault();if(!state||!byPath('DataReceptMode').value)return;save.disabled=true;message.textContent='Mentés és ellenőrzés folyamatban…';

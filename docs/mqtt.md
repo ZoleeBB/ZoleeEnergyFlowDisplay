@@ -28,7 +28,7 @@ A firmware nem használ payload timestampet és nem próbálja a retained üzene
 | HasSunRadiation | 0 vagy 1 | napsugárzás állapot |
 | HasPrecipitation | 0 vagy 1 | csapadék állapot |
 | Status | 1 .. 5 | rendszerállapot |
-| NightMode | 0 vagy 1 | nappali / éjszakai mód |
+| NightMode | 0, 1, null vagy elhagyható | Külső napszak. Hiányában a [napadatok](solar-journey-acceptance.md) dönthetnek. |
 | BatteryTemperature | -20 .. +80 °C, illetve `null` | Opcionális akkumulátor-hőmérséklet. A kulcs is elhagyható. |
 
 A mezőnevek kis-/nagybetű érzéketlenek. Ha ugyanaz a mező eltérő írásmóddal kétszer szerepel, a teljes csomag hibás.
@@ -71,7 +71,7 @@ A timeout után teljes képernyős MQTT-adathiány hiba jelenik meg. Érvényes 
 
 ## Opcionális időjárási értékek
 
-A 11 kötelező kulcs közül a `Temperature`, `WindSpeed`, `HasSunRadiation` és
+A 10 kötelező kulcs közül a `Temperature`, `WindSpeed`, `HasSunRadiation` és
 `HasPrecipitation` értéke lehet JSON `null`. Az opcionális `BatteryTemperature`
 elhagyható vagy lehet `null`. Ekkor minden téma elrejti az akku hőfokát.
 A mért 0 °C érvényes érték. A −20…80 °C tartományon kívül eső

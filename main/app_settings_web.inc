@@ -32,6 +32,10 @@ static cJSON *settings_json(const app_config_t *v)
     STR(network,"ip",v->wifi.network.ip);STR(network,"gateway",v->wifi.network.gateway);
     STR(network,"subnet",v->wifi.network.subnet);STR(network,"dns",v->wifi.network.dns);
     OBJ(time);
+    if (v->time.location_valid) {
+        NUM(time,"latitude",v->time.latitude);
+        NUM(time,"longitude",v->time.longitude);
+    }
     STR(time,"ntp_server",v->time.ntp_server);STR(time,"timezone",v->time.timezone);
     NUM(time,"auto_dst",v->time.auto_dst?1:0);NUM(time,"utc_offset_minutes",v->time.utc_offset_minutes);
     NUM(time,"startup_retry_seconds",v->time.startup_retry_seconds);

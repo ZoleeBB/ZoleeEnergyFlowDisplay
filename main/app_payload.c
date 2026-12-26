@@ -1,9 +1,9 @@
 /*
  * MQTT JSON payload validálása és normalizálása.
  *
- * A csomag csak akkor kerül tovább a rendszerbe, ha mind a 11 kötelező mező
+ * A csomag csak akkor kerül tovább a rendszerbe, ha mind a 10 kötelező mező
  * megtalálható, megfelelő típusú és a specifikált tartományban van.
- * Az akkuhőmérséklet elhagyható. Az időjárás és az akkuhőfok null is lehet.
+ * Az akkuhőmérséklet és a NightMode elhagyható. Az időjárás és az akkuhőfok null is lehet.
  */
 #include "app_payload.h"
 
@@ -184,7 +184,7 @@ esp_err_t app_payload_parse(
 
     for (int i = 0; i < FIELD_COUNT; i++)
     {
-        if (i != F_BAT_TEMP && !fields[i])
+        if (i != F_BAT_TEMP && i != F_NIGHT_MODE && !fields[i])
         {
             fail(error, error_len, "Hiányzó kötelező mező", s_names[i]);
             cJSON_Delete(root);
@@ -274,12 +274,13 @@ esp_err_t app_payload_parse(
         goto invalid;
     }
 
-    if (!integer_in_range(fields[F_NIGHT_MODE], 0, 1, &integer_value))
+    sample.night_valid = fields[F_NIGHT_MODE] && !cJSON_IsNull(fields[F_NIGHT_MODE]);
+    if (sample.night_valid && !integer_in_range(fields[F_NIGHT_MODE], 0, 1, &integer_value))
     {
         fail(error, error_len, "Csak numerikus 0 vagy 1 megengedett", s_names[F_NIGHT_MODE]);
         goto invalid;
     }
-    sample.night_mode = integer_value == 1;
+    sample.night_mode = sample.night_valid && integer_value == 1;
 
     /* Opcionális T1: azimut#magasság#napkelte#napnyugta.
      * Régi küldők és a JSON null továbbra is elfogadhatók. */

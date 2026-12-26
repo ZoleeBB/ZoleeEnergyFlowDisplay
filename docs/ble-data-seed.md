@@ -396,3 +396,9 @@ A fizikai rádió, hatótáv és több eszköz stabilitása csak valódi hardver
 A dokumentált automatizált eredmények, az SD-s/SD nélküli elfogadási próbák és
 a későbbi kis asztali kijelző fejlesztési határai az
 [átadási jegyzetben](master-slave-handover.md) találhatók.
+
+## Opcionális holdadatok
+
+A 10,1″-es Master a 0x0B végű rövid azonosítójú, hitelesített és titkosított karakterisztikában adja át a [holdjárást](solar-journey-acceptance.md). A 10,1″-es Slave 30 másodpercenként hosszú olvasást indít, hiba után 5 másodperccel próbálkozik. A 4B és a régi vevők kihagyják. A három 20 bájtos csomag változatlan.
+
+A 64 bájtos, little-endian v1 keretben a verziót a hely, láthatóság és növekedés jelzőbitjei követik. A 4. bájttól öt 32 bites UTC időpont (minta, kelte, nyugta, telihold, újhold), a 24. bájttól öt float (megvilágított hányad, szög radiánban, km, magasság és azimut fokban), a 44. és 52. bájttól négy-négy int16 helyi perc és napeltérés található. A 60. bájtnál megismételt időbélyeg kiszűri a frissítés közben kevert olvasást. Az eltolások nullától indulnak.

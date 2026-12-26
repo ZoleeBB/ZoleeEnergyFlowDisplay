@@ -15,6 +15,16 @@ subprocess.run([os.sys.executable, str(ROOT / 'tests/test_theme_restore.py')], c
 subprocess.run([os.sys.executable, str(ROOT / 'tests/test_loxone_display_grace.py')], check=True)
 subprocess.run([os.sys.executable, str(ROOT / 'tests/test_support_web.py')], check=True)
 subprocess.run([os.sys.executable, str(ROOT / 'tests/test_battery_web.py')], check=True)
+with tempfile.TemporaryDirectory(prefix='solar-journey-') as directory:
+    binary = str(Path(directory) / 'moon')
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra', '-Werror',
+                    '-fsanitize=undefined', '-fno-sanitize-recover=all', '-Itests/stubs', '-Imain',
+                    '-DportMUX_TYPE=int', '-DportMUX_INITIALIZER_UNLOCKED=0',
+                    '-DportENTER_CRITICAL(x)=((void)(x))', '-DportEXIT_CRITICAL(x)=((void)(x))',
+                    'tests/test_moon.c', 'main/app_moon.c', 'main/app_sky.c', 'main/app_state.c',
+                    'main/app_payload.c', 'main/app_config.c', '-Wl,--wrap=time',
+                    '-l:libcjson.so.1', '-pthread', '-lm', '-o', binary], cwd=ROOT, check=True)
+    subprocess.run([binary], check=True, timeout=20)
 with tempfile.TemporaryDirectory(prefix='energy-flow-disabled-') as directory:
     binary = str(Path(directory) / 'test')
     subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra', '-Werror',

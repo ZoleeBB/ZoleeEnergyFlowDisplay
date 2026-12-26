@@ -268,7 +268,12 @@ static void energy_disabled_requests(void)
     strcpy(s_saved.map[0].uuid, uuid);
     s_saved.map[0].scale = .001;
     s_energy_disabled = true;
+    /* A helyi napszámítás miatt a NightMode elhagyható. A Miniserver
+     * eléréséhez szükséges adatok hiányát továbbra is elutasítjuk. */
+    assert(!s_saved.map[6].uuid[0] && configured(&s_saved));
+    s_saved.host[0] = 0;
     assert(!configured(&s_saved));
+    strcpy(s_saved.host, "192.168.1.10");
     strcpy(s_saved.map[6].uuid, uuid);
     assert(configured(&s_saved));
     cJSON *body = cJSON_Parse("{\"section\":\"connection\",\"host\":\"192.168.1.11\",\"port\":80,\"tls\":false,\"ca_pem\":\"\",\"username\":\"integration\",\"password\":\"NewSecret\",\"mappings\":{}}");

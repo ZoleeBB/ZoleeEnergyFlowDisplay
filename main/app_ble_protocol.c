@@ -266,10 +266,10 @@ void app_ble_protocol_encode_timeout(const app_energy_sample_t *sample, const ap
     put16(energy + 14, (uint16_t)scaled(sample->battery_temperature_c, 100));
     bool valid_battery_temp = sample->battery_temperature_valid && sample->battery_temperature_c >= -20 &&
                               sample->battery_temperature_c <= 80;
-    bool extended = direct && (peak > 15 || sample->integration_period_s ||
-        (sample->sun_position_valid && (sample->sunrise_minute < 0 || sample->sunset_minute < 0)) ||
+    bool polar = sample->sun_position_valid && (sample->sunrise_minute < 0 || sample->sunset_minute < 0);
+    bool extended = polar || (direct && (peak > 15 || sample->integration_period_s ||
         (sample->temperature_valid && (sample->temperature_c < -35 || sample->temperature_c > 50)) ||
-        (sample->wind_speed_valid && sample->wind_speed_kmh > 150));
+        (sample->wind_speed_valid && sample->wind_speed_kmh > 150)));
     if (extended || !valid_battery_temp || sample->battery_unavailable ||
         sample->grid_unavailable || sample->home_unavailable || sample->soc_unavailable ||
         sample->battery_power_unavailable) {

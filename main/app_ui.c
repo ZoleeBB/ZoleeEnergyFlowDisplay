@@ -16,6 +16,8 @@
 #ifndef APP_TEMPLATE_DESKTOP
 #include "app_ble_profile.h"
 #include "app_inverter.h"
+#include "app_sky.h"
+#include "esp_heap_caps.h"
 #include "app_inverter_schedule.h"
 #endif
 #include "app_slave_display_input.h"
@@ -27,6 +29,7 @@
 #include "app_flow_model.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include "bsp/esp-bsp.h"
@@ -455,6 +458,10 @@ static void home_controls_suspend(void)
     app_loxone_home_visible(-1);
 }
 
+#ifndef APP_TEMPLATE_DESKTOP
+static void moon_reset(void);
+static void moon_timeout(void);
+#endif
 static void clear(void)
 {
     home_controls_suspend();
@@ -462,6 +469,9 @@ static void clear(void)
     assistant_reset_widgets();
     mail_reset_widgets();
     lv_obj_clean(s_screen);
+#ifndef APP_TEMPLATE_DESKTOP
+    moon_reset();
+#endif
     s_pair_pad = s_pair_mask = s_pair_countdown = s_pair_window_label = NULL;
     memset(s_pair_digits, 0, sizeof(s_pair_digits));
     s_dash = NULL;
@@ -1528,6 +1538,7 @@ static void animation_tick(lv_timer_t *timer)
 {
     (void)timer;
 #ifndef APP_TEMPLATE_DESKTOP
+    moon_timeout();
     if (!s_started && s_view != VIEW_FATAL && app_boot_config_setup_pending()) {
         setup_ui_tick();
         return;
@@ -2724,7 +2735,11 @@ static void runtime(void *arg)
         bool have = app_state_get_sample(&s);
         if (rt.energy_flow_disabled) s.night_mode = rt.standalone_night;
 #ifndef APP_TEMPLATE_DESKTOP
-        if (s_cfg.data_recept_mode == APP_DATA_INVERTER) (void)app_inverter_sun_now(&s);
+        if (s_cfg.data_recept_mode != APP_DATA_SLAVE && rt.time_synced) {
+            app_sky_tick();
+            if (s_cfg.data_recept_mode == APP_DATA_INVERTER) (void)app_inverter_sun_now(&s);
+            app_sky_apply(&s, rt.standalone_valid);
+        }
         if (s_cfg.data_recept_mode == APP_DATA_SLAVE) (void)app_ble_seed_slave_backlight(NULL, now, &s.night_mode);
 #endif
         if (have)
@@ -2762,6 +2777,9 @@ static void runtime(void *arg)
             master_display_update(have, s.night_mode, true);
             if (bsp_display_lock(-1) == ESP_OK)
             {
+#ifndef APP_TEMPLATE_DESKTOP
+                moon_close();
+#endif
                 intercom_render();
                 bsp_display_unlock();
             }
