@@ -732,8 +732,9 @@ static void worker(void *arg)
             }
             if (s_energy_disabled)
             {
-                if (s_values.seen[6] && (s_values.value[6] == 0 || s_values.value[6] == 1))
-                    app_state_set_energy_flow_disabled(true, s_values.value[6] == 1);
+                bool valid = active->map[6].uuid[0] && s_values.seen[6] &&
+                             (s_values.value[6] == 0 || s_values.value[6] == 1);
+                app_state_standalone_signal(valid, valid && s_values.value[6] == 1);
                 status("Loxone Otthon adatkapcsolat működik.");
             }
             if(!s_energy_disabled && now-last_sample>=5000000LL&&now-s_last_response<LX_KEEPALIVE_US*3) {

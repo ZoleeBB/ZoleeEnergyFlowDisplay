@@ -125,6 +125,8 @@ void app_state_set_mqtt_connected(bool value);
 
 /* Utolsó érvényes MQTT minta tárolása. */
 void app_state_set_sample(const app_energy_sample_t *sample);
+void app_state_refresh_sky(const app_energy_sample_t *sample);
+void app_state_standalone_signal(bool valid, bool night);
 
 /* Szálbiztos állapotlekérdezések. */
 void app_state_get_runtime(app_runtime_state_t *out);

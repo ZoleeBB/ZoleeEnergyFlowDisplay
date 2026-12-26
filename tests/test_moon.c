@@ -83,6 +83,20 @@ static void test_sources(void)
     assert(app_state_get_sample(&s));
     app_sky_apply(&s, false);
     assert(s.night_mode && s.sunrise_minute == 20);
+    s.night_mode = false;
+    s.received_monotonic_us = 91000;
+    app_state_refresh_sky(&s);
+    assert(app_state_get_sample(&s) && !s.night_mode && s.received_monotonic_us != 91000);
+    app_state_set_energy_flow_disabled(true, false);
+    app_state_standalone_signal(true, true);
+    app_state_standalone_signal(false, false);
+    app_runtime_state_t rt;
+    app_state_get_runtime(&rt);
+    assert(rt.standalone_valid && rt.standalone_night);
+    mono += 60000000;
+    app_state_standalone_signal(false, false);
+    app_state_get_runtime(&rt);
+    assert(!rt.standalone_valid);
 }
 
 int main(void)
@@ -97,6 +111,9 @@ int main(void)
     assert(abs(m.minutes[1] - 342) <= 3);
     assert(llabs(m.full - 1767434520) < 180 && llabs(m.next_new - 1768765860) < 180);
     assert(m.waxing && m.fraction > .90 && m.fraction < .93);
+    app_moon_t boundary = m;
+    app_moon_update(&boundary, m.full, true, 47.4979, 19.04);
+    assert(boundary.full > m.full + 28*86400);
     uint8_t bytes[MOON_BYTES];
     moon_encode(&m, bytes);
     assert(moon_decode(bytes, &copy) && copy.rise == m.rise && copy.angle == m.angle);
@@ -113,6 +130,8 @@ int main(void)
     }
     app_moon_update(&m, clock_now, false, 0, 0);
     assert(!m.located && !m.rise && !m.set && m.full && m.next_new);
+    moon_encode(&m, bytes);
+    assert(moon_decode(bytes, &copy) && !copy.located && !copy.rise && copy.full == m.full);
     for (int hour = 0; hour < 365*24; ++hour) {
         int64_t utc = clock_now + hour*3600;
         app_moon_update(&m, utc, true, 47.4979, 19.04);

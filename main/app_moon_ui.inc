@@ -6,7 +6,7 @@ typedef struct {
 
 static struct {
     moon_image_t disc, large;
-    lv_obj_t *percent, *shadow, *mask;
+    lv_obj_t *percent, *bold, *shadow, *mask;
     int64_t stamp, touched;
     int x, y;
     bool night;
@@ -48,7 +48,8 @@ static bool moon_image_draw(moon_image_t *img, lv_obj_t *parent, int n, const ap
 
 static void moon_close(void)
 {
-    if (lunar.mask) lv_obj_delete(lunar.mask);
+    if (!lunar.mask) return;
+    lv_obj_delete(lunar.mask);
     lunar.mask = NULL;
     moon_image_free(&lunar.large);
 }
@@ -109,7 +110,7 @@ static void moon_row(lv_obj_t *panel, int x, int row, const char *name, const ch
 static void moon_open(lv_event_t *event)
 {
     (void)event;
-    if (loxone_display_is_held() || lunar.mask || !s_animation_sample.sun_position_valid) return;
+    if (s_pair_pad || loxone_display_is_held() || lunar.mask || !s_animation_sample.sun_position_valid) return;
     const app_energy_sample_t *s = &s_animation_sample;
     app_moon_t m;
     app_sky_get(&m);
@@ -134,7 +135,7 @@ static void moon_open(lv_event_t *event)
     if (solar_journey.sun) {
         lv_obj_t *sun = lv_image_create(panel);
         lv_image_set_src(sun, solar_journey.sun);
-        lv_image_set_scale(sun, 512);
+        lv_image_set_scale(sun, 84*256/solar_journey.sun->header.w);
         lv_obj_set_pos(sun, 63, 94);
     }
     lbl(panel, tr("Nap","Sun"), 150, 98, APP_FONT_28, ink);
@@ -194,9 +195,9 @@ static void moon_open(lv_event_t *event)
 
 static void moon_bind(lv_obj_t *obj)
 {
-    lv_obj_add_flag(obj, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(obj, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_set_ext_click_area(obj, 7);
-    lv_obj_add_event_cb(obj, moon_open, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(obj, moon_open, LV_EVENT_SHORT_CLICKED, NULL);
 }
 
 static void moon_track(const cJSON *e, int sun_x, int sun_y, bool night, bool active)
@@ -210,6 +211,7 @@ static void moon_track(const cJSON *e, int sun_x, int sun_y, bool night, bool ac
         weather_visibility(lunar.disc.obj, show);
         weather_visibility(lunar.percent, show);
         weather_visibility(lunar.shadow, show);
+        weather_visibility(lunar.bold, show);
     }
     if (!show) return;
     int size = app_moon_size(m.km);
@@ -224,11 +226,18 @@ static void moon_track(const cJSON *e, int sun_x, int sun_y, bool night, bool ac
             lv_obj_set_style_text_align(lunar.shadow, LV_TEXT_ALIGN_CENTER, 0);
             lv_obj_set_width(lunar.percent, 52);
             lv_obj_set_width(lunar.shadow, 52);
+            /* Félkövér hatás a meglévő 14-es számjegyekkel, új font nélkül. */
+            lunar.bold = lbl(s_dash, "", 0, 0, APP_FONT_14, night ? 0xFFFFFF : 0x132F54);
+            lv_obj_set_width(lunar.bold, 52);
+            lv_obj_set_style_text_align(lunar.bold, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_style_text_opa(lunar.bold, LV_OPA_60, 0);
+            template_status_front();
         }
         char text[8];
         snprintf(text, sizeof text, "%d%%", (int)lroundf(m.fraction*100));
         label_text_if_changed(lunar.percent, text);
         label_text_if_changed(lunar.shadow, text);
+        label_text_if_changed(lunar.bold, text);
         lunar.stamp = m.stamp;
         double travel = (double)(m.stamp - m.rise)/(m.set - m.rise);
         journey_point(cJSON_GetObjectItem(e, "day_path"), travel, &lunar.x, &lunar.y);
@@ -261,4 +270,5 @@ static void moon_track(const cJSON *e, int sun_x, int sun_y, bool night, bool ac
     lv_obj_set_pos(lunar.disc.obj, x-size/2, y-size/2);
     lv_obj_set_pos(lunar.percent, label_x, label_y);
     lv_obj_set_pos(lunar.shadow, label_x+1, label_y+1);
+    lv_obj_set_pos(lunar.bold, label_x+1, label_y);
 }

@@ -127,11 +127,16 @@ static int64_t phase_time(int64_t now, double phase, double target)
     double speed = TURN / 2551442.9;
     int64_t at = now + llround(wrap(target-phase)/speed);
     orbit_t o;
-    for (int i = 0; i < 9; ++i) {
-        orbit(at, &o);
-        int delta = (int)lround(remainder(o.lambda-o.sun-target, TURN)/speed);
-        if (!delta) break;
-        at -= delta;
+    for (int cycle = 0; cycle < 2; ++cycle) {
+        for (int i = 0; i < 9; ++i) {
+            orbit(at, &o);
+            int delta = (int)lround(remainder(o.lambda-o.sun-target, TURN)/speed);
+            if (!delta) break;
+            at -= delta;
+        }
+        if (at > now) break;
+        /* Kerekítéskor éppen elért fázis helyett következő ciklus. */
+        at += 2551443;
     }
     return at;
 }
@@ -189,6 +194,12 @@ void app_moon_update(app_moon_t *m, int64_t utc, bool located, double lat, doubl
     if (!localtime_r(&now, &today)) return;
     int64_t times[] = {m->rise, m->set, m->full, m->next_new};
     for (int i = 0; i < 4; ++i) {
+        /* Ismeretlen hely vagy sarki határeset esetén nincs esemény.
+         * Az 1970-es dátum napeltérése hibás BLE-keretet eredményezne. */
+        if (!times[i]) {
+            m->minutes[i] = m->days[i] = 0;
+            continue;
+        }
         time_t t = times[i] + 30;
         if (localtime_r(&t, &event)) {
             m->minutes[i] = event.tm_hour*60 + event.tm_min;

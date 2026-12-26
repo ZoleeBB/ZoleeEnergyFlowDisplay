@@ -807,6 +807,20 @@ static void template_apply(void){
     template_switch.apply_us+=esp_timer_get_time()-apply_started;
     snprintf(template_switch.id,sizeof(template_switch.id),"%s",template_view.id);
 }
+/* A mozgó égitestek és az energiautak nem fedhetik el az állapotjelzést. */
+static void template_status_front(void)
+{
+    for (unsigned j = 0; j < template_node_count; j++)
+    {
+        template_node_t *node = &template_nodes[j];
+        if (!node->bubble)
+            continue;
+        lv_obj_move_foreground(node->bubble);
+        if (node->detail)
+            lv_obj_move_foreground(node->detail);
+        lv_obj_move_foreground(node->obj);
+    }
+}
 static void template_build(bool night){
     int64_t build_started=esp_timer_get_time();
     clear();template_flow_release_paths();template_node_count=0;template_chart_time=0;
@@ -977,9 +991,6 @@ static void template_build(bool night){
             }else{
                 node->obj=shape(s_dash,x,y,w,h,text,LV_RADIUS_CIRCLE);
             }
-#ifndef APP_TEMPLATE_DESKTOP
-            if (node == solar_journey.node) moon_bind(node->obj);
-#endif
             lv_obj_set_style_shadow_color(node->obj,c(text),0);
             lv_obj_set_style_shadow_width(node->obj,0,0);
         }else if(!strcmp(type,"pulse")){
@@ -1041,6 +1052,11 @@ static void template_build(bool night){
         }
         if(node->obj){lv_obj_remove_flag(node->obj,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);lv_obj_add_flag(node->obj,LV_OBJ_FLAG_GESTURE_BUBBLE);}
     }
+#ifndef APP_TEMPLATE_DESKTOP
+    /* Az általános elemépítés a dekorációk érintését letiltja. A Napot
+     * utána kötjük be, így az alsó és a felső íven is elérhető marad. */
+    if (solar_journey.node && solar_journey.node->obj) moon_bind(solar_journey.node->obj);
+#endif
     /* A pontok mindig a többi grafikus elem fölé kerülnek.
      * Egy később létrehozott energiaút sem fedheti el őket. */
     for(unsigned j=0;j<template_node_count;j++){
@@ -1054,17 +1070,7 @@ static void template_build(bool night){
         const char *type=ts(node->spec,"type");
         if((!strcmp(type,"image")||!strcmp(type,"pulse"))&&cJSON_IsTrue(cJSON_GetObjectItem(node->spec,"foreground")))lv_obj_move_foreground(node->obj);
     }
-    /* A mozgó napkorong és az energiautak nem fedhetik el az állapotjelzést. */
-    for (unsigned j = 0; j < template_node_count; j++)
-    {
-        template_node_t *node = &template_nodes[j];
-        if (!node->bubble)
-            continue;
-        lv_obj_move_foreground(node->bubble);
-        if (node->detail)
-            lv_obj_move_foreground(node->detail);
-        lv_obj_move_foreground(node->obj);
-    }
+    template_status_front();
     unsigned n=template_view.catalogue_count;
     for(unsigned i=0;i<n;i++)shape(s_dash,640-(int)n*10+(int)i*20,781,7,7,i==template_view.catalogue_index?tone(GREEN,night):(night?0x53626A:0xC8CFD4),LV_RADIUS_CIRCLE);
     s_sd_warn=lbl(s_dash,tr("SD-kártya hiba","SD card error"),20,776,APP_FONT_12,ORANGE);

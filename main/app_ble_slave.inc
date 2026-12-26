@@ -314,6 +314,10 @@ static void slave_try_frame(int64_t now)
     }
     s_source_disabled = false;
     /* Heartbeat nem új mérés: az eredeti minta idejét/korát nem fiatalítjuk. */
+#ifndef APP_INTERCOM_SLAVE
+    if (new_frame && sample.received_epoch_s == s_applied_sample_epoch)
+        app_state_refresh_sky(&sample);
+#endif
     if (sample.received_epoch_s <= s_applied_sample_epoch)
         return;
     if (sample.received_epoch_s > clock.epoch_ms / 1000 + 5)

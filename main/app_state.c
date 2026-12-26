@@ -16,7 +16,7 @@
 static SemaphoreHandle_t s_mutex;
 static app_runtime_state_t s_runtime;
 static app_energy_sample_t s_sample;
-static int64_t sun_missing, night_missing;
+static int64_t sun_missing, night_missing, standalone_missing;
 
 /* Közös állapot inicializálása. */
 void app_state_init(void)
@@ -28,6 +28,7 @@ void app_state_init(void)
 
     memset(&s_runtime, 0, sizeof(s_runtime));
     memset(&s_sample, 0, sizeof(s_sample));
+    sun_missing = night_missing = standalone_missing = 0;
 }
 
 /* Belső zárolási segédfüggvények. */
@@ -263,12 +264,48 @@ void app_state_clear_sample(void)
 void app_state_set_energy_flow_disabled(bool disabled, bool night)
 {
     lock();
-    s_runtime.standalone_valid = disabled && s_runtime.energy_flow_disabled;
+    s_runtime.standalone_valid = false;
+    standalone_missing = 0;
     s_runtime.energy_flow_disabled = disabled;
     s_runtime.standalone_night = night;
     if (disabled) s_runtime.has_valid_sample = false;
     unlock();
 }
+/* Az Otthon nézetben nincs mérési minta, a napszak önálló jel. */
+void app_state_standalone_signal(bool valid, bool night)
+{
+    lock();
+    if (valid) {
+        standalone_missing = 0;
+        s_runtime.standalone_valid = true;
+        s_runtime.standalone_night = night;
+    } else if (s_runtime.standalone_valid) {
+        int64_t now = esp_timer_get_time();
+        if (!standalone_missing) standalone_missing = now;
+        if (now - standalone_missing >= 60000000) {
+            s_runtime.standalone_valid = false;
+            s_runtime.standalone_night = false;
+        }
+    }
+    unlock();
+}
+
+/* Ritka felhőmérések között is átvezetjük a napszakváltást. A mérés
+ * eredeti életkora, energiaértékei és a statisztika nem változhatnak. */
+void app_state_refresh_sky(const app_energy_sample_t *sample)
+{
+    lock();
+    if (s_runtime.has_valid_sample && s_sample.received_epoch_s == sample->received_epoch_s) {
+        s_sample.night_mode = sample->night_mode;
+        s_sample.sun_position_valid = sample->sun_position_valid;
+        s_sample.sunrise_minute = sample->sunrise_minute;
+        s_sample.sunset_minute = sample->sunset_minute;
+        s_sample.sun_azimuth_deg = sample->sun_azimuth_deg;
+        s_sample.sun_altitude_deg = sample->sun_altitude_deg;
+    }
+    unlock();
+}
+
 void app_state_set_loxone(bool configured, bool connected)
 {
     lock();

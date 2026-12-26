@@ -420,6 +420,10 @@ void app_state_set_sample(const app_energy_sample_t *sample)
 #include "app_sky.h"
 static const ble_uuid128_t s_moon_uuid = {{1011}};
 static app_moon_t published_moon;
+void app_state_refresh_sky(const app_energy_sample_t *sample)
+{
+    ingested.night_mode = sample->night_mode;
+}
 void app_sky_publish(const app_moon_t *m) { published_moon = *m; }
 #endif
 #include "../main/app_ble_slave.inc"
