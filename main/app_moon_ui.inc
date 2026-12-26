@@ -109,7 +109,7 @@ static void moon_row(lv_obj_t *panel, int x, int row, const char *name, const ch
 static void moon_open(lv_event_t *event)
 {
     (void)event;
-    if (lunar.mask || !s_animation_sample.sun_position_valid) return;
+    if (loxone_display_is_held() || lunar.mask || !s_animation_sample.sun_position_valid) return;
     const app_energy_sample_t *s = &s_animation_sample;
     app_moon_t m;
     app_sky_get(&m);
@@ -119,6 +119,7 @@ static void moon_open(lv_event_t *event)
     uint32_t ink = lunar.night ? 0xF1F7FF : 0x152E4A;
     lunar.mask = shape(s_screen, 0, 0, 1280, 800, 0x041329, 0);
     bg_opa_if_changed(lunar.mask, LV_OPA_60, 0);
+    lv_obj_remove_flag(lunar.mask, LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_event_cb(lunar.mask, moon_touch, LV_EVENT_CLICKED, &lunar);
     lv_obj_t *panel = shape(lunar.mask, 190, 100, 900, 600, lunar.night ? 0x182F4C : 0xFFFFFF, 24);
     lv_obj_set_style_bg_grad_color(panel, c(lunar.night ? 0x091C32 : 0xE2EFFA), 0);
@@ -198,12 +199,12 @@ static void moon_bind(lv_obj_t *obj)
     lv_obj_add_event_cb(obj, moon_open, LV_EVENT_CLICKED, NULL);
 }
 
-static void moon_track(const cJSON *e, int sun_x, int sun_y, bool night)
+static void moon_track(const cJSON *e, int sun_x, int sun_y, bool night, bool active)
 {
     app_moon_t m;
     app_sky_get(&m);
     time_t now = time(NULL);
-    bool show = m.located && m.above && m.rise && m.set > m.rise &&
+    bool show = active && m.located && m.above && m.rise && m.set > m.rise &&
                 now >= m.rise && now < m.set && llabs((int64_t)now-m.stamp) <= 120;
     if (lunar.disc.obj) {
         weather_visibility(lunar.disc.obj, show);
@@ -234,16 +235,30 @@ static void moon_track(const cJSON *e, int sun_x, int sun_y, bool night)
     }
     /* A feliratnak is maradjon hely a két korong között. */
     int x = lunar.x, y = lunar.y;
+    /* A meredek szakaszokon a függőleges emelés önmagában a Napba
+     * húzhatná az alacsonyabb Holdat. A pálya külső normálisa szétválasztja őket. */
     double d = hypot(x-sun_x, y-sun_y);
     double k = fmin(1, fmax(0, (110-d)/65));
     k = k*k*(3-2*k);
     int lift = (int)lround((size/2+47)*k);
-    y -= lift;
+    double tilt = fmin(.86, fmax(-.86, (x-468)/420.0));
+    x += (int)lround(tilt*lift);
+    y -= (int)lround(sqrt(1-tilt*tilt)*lift);
+    if (x < size/2+3) x = size/2+3;
     if (y < size/2+3) y = size/2+3;
     int label_y = y+size/2+3;
     if (abs(x-sun_x) < 52 && abs(label_y+9-sun_y) < 35) label_y = y-size/2-21;
     if (label_y < 1) label_y = 1;
+    int label_x = x-26;
+    if (label_x < 0) label_x = 0;
+    /* A felső cím és az állapotbuborék mellett maradjon olvasható a százalék. */
+    int bottom = s_animation_sample.status == 1 ? 94 : 161;
+    if (label_x < 464 && label_y < bottom) {
+        label_y = bottom + 2;
+        if (abs(label_y+9-sun_y) < 34 && abs(x-sun_x) < 52)
+            label_x = sun_x + 31;
+    }
     lv_obj_set_pos(lunar.disc.obj, x-size/2, y-size/2);
-    lv_obj_set_pos(lunar.percent, x-26, label_y);
-    lv_obj_set_pos(lunar.shadow, x-25, label_y+1);
+    lv_obj_set_pos(lunar.percent, label_x, label_y);
+    lv_obj_set_pos(lunar.shadow, label_x+1, label_y+1);
 }

@@ -415,6 +415,13 @@ void app_state_set_sample(const app_energy_sample_t *sample)
     ingested = *sample;
     runtime.has_valid_sample = true;
 }
+#ifndef APP_INTERCOM_SLAVE
+#include "app_moon_wire.h"
+#include "app_sky.h"
+static const ble_uuid128_t s_moon_uuid = {{1011}};
+static app_moon_t published_moon;
+void app_sky_publish(const app_moon_t *m) { published_moon = *m; }
+#endif
 #include "../main/app_ble_slave.inc"
 
 static const struct ble_gatt_error ok = {0}, done = {BLE_HS_EDONE};

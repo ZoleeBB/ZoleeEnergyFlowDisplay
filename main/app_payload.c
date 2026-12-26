@@ -1,9 +1,9 @@
 /*
  * MQTT JSON payload validálása és normalizálása.
  *
- * A csomag csak akkor kerül tovább a rendszerbe, ha mind a 11 kötelező mező
+ * A csomag csak akkor kerül tovább a rendszerbe, ha mind a 10 kötelező mező
  * megtalálható, megfelelő típusú és a specifikált tartományban van.
- * Az akkuhőmérséklet elhagyható. Az időjárás és az akkuhőfok null is lehet.
+ * Az akkuhőmérséklet és a NightMode elhagyható. Az időjárás és az akkuhőfok null is lehet.
  */
 #include "app_payload.h"
 

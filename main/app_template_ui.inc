@@ -1244,6 +1244,9 @@ static void template_update(const app_energy_sample_t *s,const app_stats_snapsho
         /* A figyelmeztető státusz és az árnyéka normál üzemben együtt tűnjön el. */
         if (!strcmp(source, "status") && cJSON_IsTrue(cJSON_GetObjectItem(e, "hide_when_normal")))
             visible = s->status != 1;
+#ifndef APP_TEMPLATE_DESKTOP
+        if (node == solar_journey.node && !visible) moon_track(e, 0, 0, s->night_mode, false);
+#endif
         visible = visible && !(missing & node->needs);
         weather_visibility(node->obj,visible);
         if(node->detail)weather_visibility(node->detail,visible);
@@ -1316,7 +1319,7 @@ static void template_update(const app_energy_sample_t *s,const app_stats_snapsho
                 lv_obj_set_pos(node->detail,px-pad,py-pad);
             }
 #ifndef APP_TEMPLATE_DESKTOP
-            if (journey) moon_track(e, px+tn(e,"w",42)/2, py+tn(e,"h",42)/2, s->night_mode);
+            if (journey) moon_track(e, px+tn(e,"w",42)/2, py+tn(e,"h",42)/2, s->night_mode, true);
 #endif
             if(journey ? !solar_journey.sun : !*ts(e,"file")){
                 uint32_t disc_color=daylight?0xFFD23B:0x78BFEF;

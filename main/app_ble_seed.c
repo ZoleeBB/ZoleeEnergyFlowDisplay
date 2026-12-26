@@ -288,6 +288,11 @@ static struct ble_gatt_chr_def s_characteristics[] = {
                  BLE_GATT_CHR_F_READ_AUTHEN,
         .min_key_size = 16,
     },
+#ifndef APP_INTERCOM_SLAVE
+    {.uuid = &s_moon_uuid.u, .access_cb = read_moon,
+     .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN,
+     .min_key_size = 16},
+#endif
 #if defined(APP_INTERCOM_DISTRIBUTED) && !defined(APP_INTERCOM_SLAVE)
     {.uuid = &s_intercom_uuid.u, .access_cb = access_intercom,
      .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_READ_ENC |
@@ -297,11 +302,6 @@ static struct ble_gatt_chr_def s_characteristics[] = {
      .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN, .min_key_size = 16},
     {.uuid = &s_intercom_extras_uuid.u, .access_cb = access_intercom_profile, .arg = (void *)1,
      .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN, .min_key_size = 16},
-#endif
-#ifndef APP_INTERCOM_SLAVE
-    {.uuid = &s_moon_uuid.u, .access_cb = read_moon,
-     .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN,
-     .min_key_size = 16},
 #endif
     {0},
 };
