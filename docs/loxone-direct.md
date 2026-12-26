@@ -14,12 +14,11 @@ a webfelület a háttérfeladat állapotát mutatja, nem blokkolja a HTTP kiszol
 A lista csak a vizualizációban elérhető, a felhasználónak engedélyezett elemeket
 kínálja fel. Javasolt külön kategória és felhasználó, virtuális állapotokkal.
 
-**Energiaáramlás tiltás:** aktív állapotban csak a NightMode látható és kötelező;
+**Energiaáramlás tiltás:** aktív állapotban a NightMode párosítása opcionális;
 a többi energia-párosítás megmarad. A Miniserver és az egyes funkciószakaszok
 külön menthetők. [Működés és logós készenlét](energy-flow-disable.md).
 
-Normál módban a kötelező mezők: PowerGrid, PowerBat, PowerPV, PowerFull, SocBat, Status és
-NightMode. A BatteryTemperature párosítása opcionális. Érvényes mérésig a kijelző elrejti az akkuhőfokot. Az öt időjárási mező kihagyható (null); az új relatív páratartalom
+Normál módban a kötelező mezők: PowerGrid, PowerBat, PowerPV, PowerFull, SocBat és Status. A NightMode opcionális, lásd a [napszak meghatározását](solar-journey-acceptance.md). A BatteryTemperature párosítása opcionális. Érvényes mérésig a kijelző elrejti az akkuhőfokot. Az öt időjárási mező kihagyható (null); az új relatív páratartalom
 szorzóval/eltolással, egész százalékként használható: [beállítás és Slave-frissítés](relative-humidity.md).
 
 Az **Adatpárosítás → Akku alsó SOC-határa** (`BatteryMinSoc`) opcionális numerikus jel.
@@ -179,8 +178,8 @@ Az Adatpárosítás után külön szakaszban állítható a Master három param�
 
 A pipák egymástól függetlenek: mindkettő bekapcsolható vagy kikapcsolható.
 Amelyik napszak nincs bejelölve, abban a kijelző a beállított nappali vagy
-éjszakai fényerőn marad. A napszakot a Loxone `NightMode` állapota adja;
-a sötétítés nem módosítja a fényerő százalékos beállításait.
+éjszakai fényerőn marad. A napszakot elsőként a Loxone `NightMode` állapota határozza meg, hiányában a napadatok alapján vált a rendszer.
+A sötétítés nem módosítja a fényerő százalékos beállításait.
 
 Folyamatos aktív jelenlét mellett nincs elsötétülés. Az ismételten érkező 0
 érték nem indítja újra a visszaszámlálást; az új jelenlét megszakítja azt.

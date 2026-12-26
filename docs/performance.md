@@ -574,3 +574,9 @@ A Master és a 4B build a tényleges `.su` fordítói adatokból vizsgálja az
 OTA-worker kis kerete külön kaput kap; a könyvtári hívási lánc legmélyebb
 pontját a paneles `/api/diagnostics/tasks` méréssel is ellenőrizni kell.
 [Az Audio feladatkiosztása, tesztjei és fizikai elfogadása](audio-controller.md#memória-és-életciklus).
+
+## A 09-es téma holdrajza
+
+A holdszámítás a megjelenítő feladatban, az LVGL-záron kívül fut percenként. A ritkább eseménykeresés eredménye megmarad. Nincs új feladat vagy hálózati végpont. A 48×48-as ARGB puffer 9216 bájt PSRAM, a megnyitott ablak 88×88-as korongja további 30 976 bájt. Ezek a képpontok költségei, az LVGL-objektumok és a verem külön mérendők. Az ablak bezárásakor a nagy kép, képernyőváltáskor mindkét kép és gyorsítótár-bejegyzés felszabadul.
+
+Panelpróbán ellenőrizd a belső RAM, DMA, PSRAM, legnagyobb blokk és a megjelenítő veremtartalékát ismételt megnyitás, témaváltás, BLE, kaputelefon-hívás és OTA előtt és után.
