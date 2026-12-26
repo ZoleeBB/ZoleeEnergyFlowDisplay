@@ -457,6 +457,10 @@ static void home_controls_suspend(void)
     app_loxone_home_visible(-1);
 }
 
+#ifndef APP_TEMPLATE_DESKTOP
+static void moon_reset(void);
+static void moon_timeout(void);
+#endif
 static void clear(void)
 {
     home_controls_suspend();
@@ -464,6 +468,9 @@ static void clear(void)
     assistant_reset_widgets();
     mail_reset_widgets();
     lv_obj_clean(s_screen);
+#ifndef APP_TEMPLATE_DESKTOP
+    moon_reset();
+#endif
     s_pair_pad = s_pair_mask = s_pair_countdown = s_pair_window_label = NULL;
     memset(s_pair_digits, 0, sizeof(s_pair_digits));
     s_dash = NULL;
@@ -1530,6 +1537,7 @@ static void animation_tick(lv_timer_t *timer)
 {
     (void)timer;
 #ifndef APP_TEMPLATE_DESKTOP
+    moon_timeout();
     if (!s_started && s_view != VIEW_FATAL && app_boot_config_setup_pending()) {
         setup_ui_tick();
         return;
@@ -2768,6 +2776,9 @@ static void runtime(void *arg)
             master_display_update(have, s.night_mode, true);
             if (bsp_display_lock(-1) == ESP_OK)
             {
+#ifndef APP_TEMPLATE_DESKTOP
+                moon_close();
+#endif
                 intercom_render();
                 bsp_display_unlock();
             }

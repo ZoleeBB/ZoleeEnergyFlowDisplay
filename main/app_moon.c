@@ -201,3 +201,43 @@ int app_moon_size(float km)
 {
     return (int)lround(32 + 16*fmax(0, fmin(1, (406700-km)/50300.0)));
 }
+
+/* A gömbnormális és a fényirány skalárszorzata adja a terminátort.
+ * Azonos domborzati minta minden méretben, külön fázisképek nélkül. */
+void app_moon_pixels(uint32_t *pixels, int size, const app_moon_t *m)
+{
+    static const int8_t terrain[][3] = {
+        {-36,-12,35},{-18,-43,26},{24,-27,22},{47,-8,18},{65,-31,10},
+        {-42,33,12},{-18,55,9},{30,28,8},{-66,-34,7},{4,3,6},{-9,24,5},
+        {21,65,11},{-55,9,7},{55,22,6},{45,-55,5},{-24,9,4}
+    };
+    float z = 2*m->fraction - 1;
+    float h = sqrtf(fmaxf(0, 1-z*z));
+    float sx = -sinf(m->angle)*h, sy = -cosf(m->angle)*h;
+    for (int j = 0; j < size; ++j) {
+        for (int i = 0; i < size; ++i) {
+            float x = (2*i+1)/(float)size - 1, y = (2*j+1)/(float)size - 1;
+            float radius = sqrtf(x*x + y*y);
+            float edge = (1-radius)*size*.5f;
+            if (edge <= 0) {
+                *pixels++ = 0;
+                continue;
+            }
+            float depth = sqrtf(fmaxf(0, 1-radius*radius));
+            float light = x*sx + y*sy + z*depth;
+            float lit = fminf(1, fmaxf(0, light*size*.6f + .5f));
+            int albedo = ((i*17 + j*43 + i*j*7)%17) - 8;
+            for (unsigned k = 0; k < sizeof terrain / sizeof *terrain; ++k) {
+                float dx = x*100 - terrain[k][0], dy = y*100 - terrain[k][1];
+                float r = terrain[k][2], q = dx*dx + dy*dy;
+                if (q < r*r) albedo -= k < 5 ? 26 : 39;
+                else if (q < 1.5f*r*r && k >= 5) albedo += 20;
+            }
+            int tone = (int)(44 + lit*(148 + 43*depth) + albedo*(.28f + .72f*lit));
+            if (edge < 1.25f) tone = 181;
+            uint32_t v = (uint32_t)fminf(241, fmaxf(16, tone));
+            uint32_t alpha = (uint32_t)(255*fminf(1, edge));
+            *pixels++ = (alpha<<24) | (v<<16) | ((v+5)<<8) | (v+12);
+        }
+    }
+}

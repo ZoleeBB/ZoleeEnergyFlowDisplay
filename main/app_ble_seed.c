@@ -221,6 +221,24 @@ static int read_profile(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctx
 #include "app_ble_intercom_server.inc"
 #endif
 
+#ifndef APP_INTERCOM_SLAVE
+#include "app_moon_wire.h"
+static const ble_uuid128_t s_moon_uuid = SEED_UUID(0x0b);
+
+static int read_moon(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)attr;
+    (void)arg;
+    if (ctxt->op != BLE_GATT_ACCESS_OP_READ_CHR) return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+    if (!security_authenticated(conn)) return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+    app_moon_t moon;
+    app_sky_get(&moon);
+    uint8_t bytes[MOON_BYTES];
+    moon_encode(&moon, bytes);
+    return os_mbuf_append(ctxt->om, bytes, sizeof(bytes)) ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
+}
+#endif
+
 static struct ble_gatt_chr_def s_characteristics[] = {
     {
         .uuid = &s_energy_uuid.u,
@@ -279,6 +297,11 @@ static struct ble_gatt_chr_def s_characteristics[] = {
      .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN, .min_key_size = 16},
     {.uuid = &s_intercom_extras_uuid.u, .access_cb = access_intercom_profile, .arg = (void *)1,
      .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN, .min_key_size = 16},
+#endif
+#ifndef APP_INTERCOM_SLAVE
+    {.uuid = &s_moon_uuid.u, .access_cb = read_moon,
+     .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN,
+     .min_key_size = 16},
 #endif
     {0},
 };
