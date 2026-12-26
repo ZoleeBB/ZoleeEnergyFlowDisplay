@@ -24,6 +24,12 @@ void app_ota_end_operation(void);
 /* Igaz, amíg ilyen művelet fut: a kijelző ilyenkor statikus üzenetre vált. */
 bool app_ota_operation_active(void);
 
+/* Kizárólagos témafrissítés a már létező OTA-feladat vermén.
+ * A visszatérő függvényt a worker hívja, majd feloldja a foglalást. */
+bool app_ota_post_template(void (*run)(void));
+/* Témafrissítés közben a mintavétel folytatódhat, a HTTPS közös marad. */
+bool app_ota_inverter_paused(void);
+
 /* Egy rövid életű, kimenő inverteres HTTPS-munkamenet fér el egyszerre.
  * Foglaltságkor a lekérdezés később próbálkozik, a webes mentés elérhető marad. */
 bool app_ota_try_background_https(void);

@@ -7,10 +7,8 @@
  * download stage-ébe, majd a kézi ZIP-telepítéssel azonos validálás és atomi
  * csere. Hiba esetén a régi téma változatlan marad.
  *
- * Teljesítmény: csak kérésre fut, saját alacsony prioritású feladatban; a nagy
- * PNG-k PSRAM-pufferbe töltődnek, és egyetlen SD-írással kerülnek a stage-be.
- * A kijelző témaváltását nem lassítja (az SD-zárat csak a rövid írások idejére
- * tartja), és az OTA-val közös kizárást használja.
+ * Az OTA-feladat a kijelző visszajelzése után kezd letölteni. A képek
+ * blokkonként kerülnek az SD-re, hálózati várakozáskor nincs nyitott fájl.
  */
 #include "app_template_update.h"
 #include "app_template_remote.h"
@@ -28,6 +26,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -83,7 +82,7 @@ static void set_state(app_template_update_state_t state, const char *message)
 
 typedef struct
 {
-    char location[512];
+    char current[512], location[512];
     bool too_long;
 } redirect_t;
 
@@ -103,14 +102,102 @@ static esp_err_t http_event(esp_http_client_event_t *event)
     return ESP_OK;
 }
 
-/* HTTPS GET PSRAM-pufferbe, legfeljebb 3 engedélyezett átirányítással. */
-static uint8_t *download(const char *url, size_t limit, size_t *size)
+#define PNG_BLOCK (32U * 1024U)
+#define EXTERNAL_RAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
+
+/* A blokkhatáron a statisztika is hozzáfér az SD-hez. Újranyitáskor
+ * ellenőrizzük a folytatási pozíciót (megszakítás, kártyacsere). */
+static bool stage_block(const char *name, const uint8_t *data, size_t size, size_t offset)
 {
-    char current[512];
-    snprintf(current, sizeof(current), "%s", url);
-    redirect_t *redirect = calloc(1, sizeof(*redirect));
-    if (!redirect)
+    char path[322];
+    if (app_storage_lock() != ESP_OK)
+        return false;
+    int length = snprintf(path, sizeof(path), "%s/%s", app_templates_download_stage(), name);
+    FILE *file = length > 0 && (size_t)length < sizeof(path)
+                     ? fopen(path, offset ? "r+b" : "wb") : NULL;
+    bool ok = file && (!offset || (!fseek(file, 0, SEEK_END) && ftell(file) == (long)offset)) &&
+              app_templates_sd_write(file, data, size);
+    if (file && fclose(file) != 0)
+        ok = false;
+    app_storage_unlock();
+    return ok;
+}
+
+/* JSON esetén a hívóé a teljes válasz. PNG-nél csak a siker jelzéséhez
+ * adjuk vissza a munkapuffert, a kép már az ideiglenes könyvtárban van. */
+static uint8_t *read_response(esp_http_client_handle_t client, size_t limit,
+                              size_t *size, const char *png)
+{
+    int64_t expected = esp_http_client_get_content_length(client);
+    if (expected > (int64_t)limit)
+    {
+        reason_set("túl nagy válasz (%lld B)", (long long)expected);
         return NULL;
+    }
+    size_t capacity = png ? PNG_BLOCK : (expected > 0 ? (size_t)expected : limit);
+    uint8_t *buffer = heap_caps_malloc(capacity + 1, EXTERNAL_RAM);
+    if (!buffer)
+    {
+        reason_set("nincs elég PSRAM (%u B)", (unsigned)(capacity + 1));
+        return NULL;
+    }
+    size_t used = 0, pending = 0;
+    int64_t deadline = esp_timer_get_time() + 60000000LL;
+    while (esp_timer_get_time() < deadline)
+    {
+        /* Ismeretlen hossz esetén egy további bájttal észleljük a túllépést.
+         * A lezáró chunk feldolgozásához is szükség lehet az utolsó olvasásra. */
+        size_t room = capacity - pending;
+        if (room > limit - used)
+            room = limit - used;
+        int n = esp_http_client_read(client, (char *)buffer + pending, room ? (int)room : 1);
+        if (n < 0)
+            break;
+        if ((size_t)n > room)
+        {
+            reason_set("túl nagy válasz");
+            free(buffer);
+            return NULL;
+        }
+        pending += (size_t)n;
+        used += (size_t)n;
+        bool complete = esp_http_client_is_complete_data_received(client);
+        if (png && pending && (pending == capacity || complete))
+        {
+            if (!stage_block(png, buffer, pending, used - pending))
+            {
+                reason_set("SD-írási hiba (szabad DMA: %u B)",
+                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA));
+                free(buffer);
+                return NULL;
+            }
+            pending = 0;
+        }
+        if (complete && used && (expected <= 0 || used == (size_t)expected))
+        {
+            buffer[pending] = 0;
+            *size = used;
+            reason_set("rendben");
+            return buffer;
+        }
+        if (!n || complete)
+            break;
+    }
+    reason_set("hiányos válasz (%u B)", (unsigned)used);
+    free(buffer);
+    return NULL;
+}
+
+static uint8_t *download(const char *url, size_t limit, size_t *size, const char *png)
+{
+    redirect_t *redirect = heap_caps_calloc(1, sizeof(*redirect), EXTERNAL_RAM);
+    if (!redirect)
+    {
+        reason_set("nincs elég PSRAM a letöltéshez");
+        return NULL;
+    }
+    char *current = redirect->current;
+    snprintf(current, sizeof(redirect->current), "%s", url);
     uint8_t *data = NULL;
     unsigned connect_retries = 0;
     reason_set("ismeretlen hiba");
@@ -133,9 +220,22 @@ static uint8_t *download(const char *url, size_t limit, size_t *size)
             .user_data = redirect,
             .user_agent = "ZoleeEnergyFlowDisplay-templates",
         };
+        /* Két kérés között a közvetlen inverter is kaphat HTTPS-időt. */
+        unsigned waits = 0;
+        while (!app_ota_try_background_https())
+        {
+            if (++waits >= 150)
+            {
+                reason_set("HTTPS-kapcsolat foglalt");
+                free(redirect);
+                return NULL;
+            }
+            vTaskDelay(pdMS_TO_TICKS(100));
+        }
         esp_http_client_handle_t client = esp_http_client_init(&config);
         if (!client)
         {
+            app_ota_end_background_https();
             reason_set("HTTP kliens nem indult");
             break;
         }
@@ -161,67 +261,12 @@ static uint8_t *download(const char *url, size_t limit, size_t *size)
             int status = esp_http_client_get_status_code(client);
             if (status == 200)
             {
-                int64_t expected = esp_http_client_get_content_length(client);
-                size_t capacity = expected > 0 && (uint64_t)expected <= limit ? (size_t)expected : limit;
-                /*
-                 * A puffer PSRAM-ból a legjobb, de a kijelző témái is ott élnek:
-                 * ha ott nincs hely, a belső RAM-ból is elfogadjuk, különben a
-                 * teljes ellenőrzés elhasal („a GitHub nem érhető el”).
-                 */
-                uint8_t *buffer = heap_caps_malloc(capacity + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-                if (!buffer)
-                    buffer = malloc(capacity + 1);
-                size_t used = 0;
-                bool ok = buffer && (expected <= 0 || (uint64_t)expected <= limit);
-                if (!buffer)
-                    reason_set("nincs elég memória (%u B)", (unsigned)(capacity + 1));
-                else if (!ok)
-                    reason_set("túl nagy válasz (%lld B)", (long long)expected);
-                int64_t deadline = esp_timer_get_time() + 60000000LL;
-                while (ok && esp_timer_get_time() < deadline)
-                {
-                    if (used == capacity)
-                    {
-                        /* Méret nélküli válasznál a korlátig nő a puffer. */
-                        if (expected > 0 || capacity >= limit)
-                            break;
-                        size_t grown = capacity * 2 > limit ? limit : capacity * 2;
-                        uint8_t *next = realloc(buffer, grown + 1);
-                        if (!next)
-                        {
-                            ok = false;
-                            break;
-                        }
-                        buffer = next;
-                        capacity = grown;
-                    }
-                    int count = esp_http_client_read(client, (char *)buffer + used, (int)(capacity - used));
-                    if (count < 0)
-                        ok = false;
-                    if (count <= 0)
-                        break;
-                    used += (size_t)count;
-                }
-                ok = ok && esp_http_client_is_complete_data_received(client) &&
-                     (expected <= 0 || used == (size_t)expected);
-                if (ok)
-                {
-                    buffer[used] = 0;
-                    data = buffer;
-                    *size = used;
-                    reason_set("rendben");
-                }
-                else
-                {
-                    if (buffer)
-                        reason_set("hiányos válasz (%u B)", (unsigned)used);
-                    free(buffer);
-                }
+                data = read_response(client, limit, size, png);
             }
             else if ((status == 301 || status == 302 || status == 307 || status == 308) &&
                      redirect->location[0])
             {
-                snprintf(current, sizeof(current), "%s", redirect->location);
+                memcpy(current, redirect->location, sizeof(redirect->current));
                 retry = true;
             }
             else
@@ -233,6 +278,7 @@ static uint8_t *download(const char *url, size_t limit, size_t *size)
             }
         }
         esp_http_client_cleanup(client);
+        app_ota_end_background_https();
         if (!retry)
             break;
         if (pause)
@@ -245,7 +291,7 @@ static uint8_t *download(const char *url, size_t limit, size_t *size)
 static cJSON *download_json(const char *url, size_t limit)
 {
     size_t size = 0;
-    uint8_t *text = download(url, limit, &size);
+    uint8_t *text = download(url, limit, &size, NULL);
     cJSON *json = text ? cJSON_ParseWithLength((const char *)text, size) : NULL;
     if (text && !json)
         reason_set("a válasz nem JSON (%u B)", (unsigned)size);
@@ -308,16 +354,8 @@ static bool select_tag(char tag[32], char detail[160])
     return ok;
 }
 
-static void check_task(void *arg)
+static void check_task(void)
 {
-    (void)arg;
-    /* A korábbi találatok azonnal eltűnnek: megszakadt vagy sikertelen
-     * ellenőrzés után ne maradjon a weben félkész vagy elavult lista. */
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    memset(s_items, 0, sizeof(s_items));
-    s_count = 0;
-    s_tag[0] = 0;
-    xSemaphoreGive(s_lock);
     /* A TLS-kontextus a szabad belső RAM-tól függ, ezért a kérés előtti
      * állapotot naplózzuk: egy „kapcsolódás” hiba így nem marad okszerűtlen. */
     app_events_add(APP_EVENT_INFO, "Témafrissítés RAM: belső=%u B; legnagyobb belső=%u B; PSRAM=%u B",
@@ -331,15 +369,14 @@ static void check_task(void *arg)
             snprintf(detail, sizeof(detail), "A GitHub nem érhető el, vagy nincs stabil kiadás.");
         app_events_add(APP_EVENT_WARNING, "Témafrissítés sikertelen: %s", detail);
         set_state(APP_TEMPLATE_UPDATE_ERROR, detail);
-        vTaskDelete(NULL);
         return;
     }
     char url[256];
     snprintf(url, sizeof(url), APP_TEMPLATE_REMOTE_CONTENTS "%s", tag);
     cJSON *listing = download_json(url, LISTING_LIMIT);
-    char (*ids)[33] = calloc(APP_TEMPLATE_REMOTE_MAX_IDS, 33);
-    app_template_info_t *installed = calloc(APP_TEMPLATE_MAX, sizeof(*installed));
-    item_t *items = calloc(APP_TEMPLATE_REMOTE_MAX_IDS, sizeof(*items));
+    char (*ids)[33] = heap_caps_calloc(APP_TEMPLATE_REMOTE_MAX_IDS, 33, EXTERNAL_RAM);
+    app_template_info_t *installed = heap_caps_calloc(APP_TEMPLATE_MAX, sizeof(*installed), EXTERNAL_RAM);
+    item_t *items = heap_caps_calloc(APP_TEMPLATE_REMOTE_MAX_IDS, sizeof(*items), EXTERNAL_RAM);
     unsigned count = ids ? app_template_remote_ids(listing, ids, APP_TEMPLATE_REMOTE_MAX_IDS) : 0;
     cJSON_Delete(listing);
     if (!ids || !installed || !items || !count)
@@ -352,7 +389,6 @@ static void check_task(void *arg)
         free(ids);
         free(installed);
         free(items);
-        vTaskDelete(NULL);
         return;
     }
     unsigned local = app_templates_list(installed, APP_TEMPLATE_MAX, NULL);
@@ -387,12 +423,14 @@ static void check_task(void *arg)
     memcpy(s_items, items, sizeof(s_items));
     s_count = found;
     snprintf(s_tag, sizeof(s_tag), "%s", tag);
-    s_state = APP_TEMPLATE_UPDATE_READY;
-    if (updates)
+    s_state = found ? APP_TEMPLATE_UPDATE_READY : APP_TEMPLATE_UPDATE_ERROR;
+    if (!found)
+        snprintf(s_message, sizeof(s_message), "Egyetlen érvényes témaleíró sem érkezett (%s).", tag);
+    else if (updates)
         snprintf(s_message, sizeof(s_message), "%u téma frissíthető (%s).", updates, tag);
     else if (found < count)
         snprintf(s_message, sizeof(s_message),
-                 "Minden telepített téma naprakész (%s); %u téma leírója nem volt letölthető.",
+                 "Részleges ellenőrzés (%s), %u leíró hiányzik.",
                  tag, count - found);
     else
         snprintf(s_message, sizeof(s_message), "Minden telepített téma naprakész (%s).", tag);
@@ -400,7 +438,6 @@ static void check_task(void *arg)
     free(ids);
     free(installed);
     free(items);
-    vTaskDelete(NULL);
 }
 
 /*
@@ -420,21 +457,6 @@ static void download_settle(void)
     }
 }
 
-/* Egy fájl a stage-be: a teljes tartalom egyetlen írással, rövid SD-zár alatt. */
-static bool stage_file(const char *name, const uint8_t *data, size_t size)
-{
-    char path[320];
-    snprintf(path, sizeof(path), "%s/%s", app_templates_download_stage(), name);
-    if (app_storage_lock() != ESP_OK)
-        return false;
-    FILE *file = fopen(path, "wb");
-    bool ok = file && app_templates_sd_write(file, data, size);
-    if (file && fclose(file) != 0)
-        ok = false;
-    app_storage_unlock();
-    return ok;
-}
-
 static bool install_one(const char *tag, const char *id, char error[160])
 {
     char url[256];
@@ -445,13 +467,17 @@ static bool install_one(const char *tag, const char *id, char error[160])
         snprintf(error, 160, "%s", "Érvénytelen téma-azonosító");
         return false;
     }
-    uint8_t *json = download(url, JSON_LIMIT, &size);
+    uint8_t *json = download(url, JSON_LIMIT, &size, NULL);
     cJSON *document = json ? cJSON_ParseWithLength((const char *)json, size) : NULL;
-    char (*files)[65] = calloc(APP_TEMPLATE_REMOTE_MAX_FILES, 65);
+    char (*files)[65] = heap_caps_calloc(APP_TEMPLATE_REMOTE_MAX_FILES, 65, EXTERNAL_RAM);
     unsigned count = 0;
-    bool ok = document && files &&
-              app_template_remote_files(document, files, APP_TEMPLATE_REMOTE_MAX_FILES, &count) &&
-              stage_file("template.json", json, size);
+    bool ok = false;
+    if (!files)
+        reason_set("nincs elég PSRAM a fájllistához");
+    else if (json && (!document || !app_template_remote_files(document, files, APP_TEMPLATE_REMOTE_MAX_FILES, &count)))
+        reason_set("hibás témaleíró");
+    else if (json && !(ok = stage_block("template.json", json, size, 0)))
+        reason_set("SD-írási hiba");
     cJSON_Delete(document);
     free(json);
     if (!ok)
@@ -459,20 +485,17 @@ static bool install_one(const char *tag, const char *id, char error[160])
     for (unsigned i = 0; ok && i < count; i++)
     {
         download_settle();
-        uint8_t *data = NULL;
-        if (app_template_remote_url(url, sizeof(url), tag, id, files[i]))
-            data = download(url, APP_TEMPLATE_PNG_MAX, &size);
-        bool fetched = data != NULL;
-        ok = fetched && stage_file(files[i], data, size);
+        if (!app_template_remote_url(url, sizeof(url), tag, id, files[i]))
+        {
+            snprintf(error, 160, "Érvénytelen fájlnév: %.64s", files[i]);
+            ok = false;
+            break;
+        }
+        uint8_t *data = download(url, APP_TEMPLATE_PNG_MAX, &size, files[i]);
+        ok = data != NULL;
         free(data);
         if (!ok)
-        {
-            if (fetched)
-                snprintf(error, 160, "%.64s: SD-írási hiba (szabad DMA: %u B)", files[i],
-                         (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA));
-            else
-                snprintf(error, 160, "%.64s: %.80s", files[i], s_reason);
-        }
+            snprintf(error, 160, "%.64s: %.80s", files[i], s_reason);
     }
     free(files);
     if (ok && app_templates_install_downloaded(error) != ESP_OK)
@@ -482,52 +505,40 @@ static bool install_one(const char *tag, const char *id, char error[160])
     return ok;
 }
 
-static void install_task(void *arg)
+static void install_task(void)
 {
-    (void)arg;
-    char tag[32], target[33];
-    item_t *items = calloc(APP_TEMPLATE_REMOTE_MAX_IDS, sizeof(*items));
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    snprintf(tag, sizeof(tag), "%s", s_tag);
-    snprintf(target, sizeof(target), "%s", s_target);
-    unsigned count = s_count;
-    if (items)
-        memcpy(items, s_items, sizeof(s_items));
-    xSemaphoreGive(s_lock);
+    /* A kizárás alatt a lista és a cél azonosítói állandók. A web csak olvas,
+     * a státuszírásokat továbbra is a rövid mutex védi. */
     unsigned done = 0, failed = 0;
     char error[160] = {0};
-    for (unsigned i = 0; items && i < count; i++)
+    for (unsigned i = 0; i < s_count; i++)
     {
-        bool wanted = !strcmp(target, "all")
-                          ? items[i].installed && items[i].available > items[i].installed
-                          : !strcmp(target, items[i].id);
+        item_t *item = &s_items[i];
+        bool wanted = !strcmp(s_target, "all")
+                          ? item->installed && item->available > item->installed
+                          : !strcmp(s_target, item->id);
         if (!wanted)
             continue;
         char progress[160];
-        snprintf(progress, sizeof(progress), "Letöltés és telepítés: %s…", items[i].name);
+        snprintf(progress, sizeof(progress), "Letöltés és telepítés: %s…", item->name);
         set_state(APP_TEMPLATE_UPDATE_INSTALLING, progress);
-        bool ok = install_one(tag, items[i].id, error);
+        bool ok = install_one(s_tag, item->id, error);
         xSemaphoreTake(s_lock, portMAX_DELAY);
-        for (unsigned j = 0; j < s_count; j++)
-            if (!strcmp(s_items[j].id, items[i].id))
-            {
-                if (ok)
-                    s_items[j].installed = s_items[j].available;
-                snprintf(s_items[j].status, sizeof(s_items[j].status), "%s", ok ? "Telepítve" : "Hiba");
-            }
+        if (ok)
+            item->installed = item->available;
+        snprintf(item->status, sizeof(item->status), "%s", ok ? "Telepítve" : "Hiba");
         xSemaphoreGive(s_lock);
         if (ok)
         {
             done++;
-            app_events_add(APP_EVENT_INFO, "Téma frissítve a GitHubról: %s (%s).", items[i].id, tag);
+            app_events_add(APP_EVENT_INFO, "Téma frissítve a GitHubról: %s (%s).", item->id, s_tag);
         }
         else
         {
             failed++;
-            app_events_add(APP_EVENT_WARNING, "Témafrissítés sikertelen: %s – %s", items[i].id, error);
+            app_events_add(APP_EVENT_WARNING, "Témafrissítés sikertelen: %s – %s", item->id, error);
         }
     }
-    free(items);
     char message[160];
     if (failed)
         snprintf(message, sizeof(message), "%u téma frissítve, %u sikertelen. Utolsó hiba: %.80s",
@@ -537,13 +548,45 @@ static void install_task(void *arg)
     else
         snprintf(message, sizeof(message), "%s", "Nem volt telepítendő téma.");
     set_state(failed ? APP_TEMPLATE_UPDATE_ERROR : APP_TEMPLATE_UPDATE_READY, message);
-    app_ota_end_operation();
-    vTaskDelete(NULL);
 }
 
-static bool busy(void)
+/* A késve érkező UI-nyugta nem engedheti tovább a következő kérést. */
+static atomic_uint s_ui_request;
+
+unsigned app_template_update_ui_request(void)
 {
-    return s_state == APP_TEMPLATE_UPDATE_CHECKING || s_state == APP_TEMPLATE_UPDATE_INSTALLING;
+    return atomic_load(&s_ui_request);
+}
+
+void app_template_update_ui_ready(unsigned request)
+{
+    atomic_compare_exchange_strong(&s_ui_request, &request, 0);
+}
+
+static void update_worker(void)
+{
+    static unsigned sequence;
+    if (++sequence == 0)
+        sequence = 1;
+    atomic_store(&s_ui_request, sequence);
+    for (unsigned wait = 0; wait < 200 && atomic_load(&s_ui_request); wait++)
+        vTaskDelay(pdMS_TO_TICKS(50));
+    if (atomic_exchange(&s_ui_request, 0))
+    {
+        set_state(APP_TEMPLATE_UPDATE_ERROR, "A kijelző foglalt. Próbáld újra később.");
+        return;
+    }
+    /* A beküldő a sorba állítás végéig tartja a zárat. */
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool checking = s_state == APP_TEMPLATE_UPDATE_CHECKING;
+    xSemaphoreGive(s_lock);
+    if (checking)
+        check_task();
+    else
+        install_task();
+    app_events_add(APP_EVENT_INFO, "Témafrissítés után: szabad verem minimuma %u B, DMA %u B.",
+                   (unsigned)uxTaskGetStackHighWaterMark(NULL),
+                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA));
 }
 
 esp_err_t app_template_update_check(void)
@@ -551,52 +594,41 @@ esp_err_t app_template_update_check(void)
     if (!ensure_lock())
         return ESP_ERR_NO_MEM;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    if (busy())
+    if (!app_ota_post_template(update_worker))
     {
         xSemaphoreGive(s_lock);
         return ESP_ERR_INVALID_STATE;
     }
+    /* Sikertelen keresés után ne maradjon telepíthető a régi lista. */
+    s_count = 0;
+    s_tag[0] = 0;
     s_state = APP_TEMPLATE_UPDATE_CHECKING;
     snprintf(s_message, sizeof(s_message), "%s", "Témák ellenőrzése a GitHubon…");
     xSemaphoreGive(s_lock);
-    if (xTaskCreate(check_task, "tpl_check", 8192, NULL, 3, NULL) != pdPASS)
-    {
-        set_state(APP_TEMPLATE_UPDATE_ERROR, "Nincs elegendő memória az ellenőrzéshez.");
-        return ESP_ERR_NO_MEM;
-    }
     return ESP_OK;
 }
 
 esp_err_t app_template_update_install(const char *id)
 {
-    if (!ensure_lock() || !id || (strcmp(id, "all") && !app_templates_safe_id(id)))
+    if (!id || (strcmp(id, "all") && !app_templates_safe_id(id)))
         return ESP_ERR_INVALID_ARG;
+    if (!ensure_lock())
+        return ESP_ERR_NO_MEM;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool ready = s_state == APP_TEMPLATE_UPDATE_READY || s_state == APP_TEMPLATE_UPDATE_ERROR;
     bool known = !strcmp(id, "all");
     for (unsigned i = 0; i < s_count; i++)
         if (!strcmp(s_items[i].id, id))
             known = true;
-    if (!ready || !s_count || !known || !s_tag[0])
+    if (!ready || !s_count || !known || !s_tag[0] || !app_ota_post_template(update_worker))
     {
         xSemaphoreGive(s_lock);
         return ESP_ERR_INVALID_STATE;
     }
-    xSemaphoreGive(s_lock);
-    /* Az OTA-val és a beállításmentéssel közös kizárás: egyszerre egy SD/flash-művelet. */
-    if (!app_ota_try_begin_operation())
-        return ESP_ERR_INVALID_STATE;
-    xSemaphoreTake(s_lock, portMAX_DELAY);
     snprintf(s_target, sizeof(s_target), "%s", id);
     s_state = APP_TEMPLATE_UPDATE_INSTALLING;
     snprintf(s_message, sizeof(s_message), "%s", "Telepítés indítása…");
     xSemaphoreGive(s_lock);
-    if (xTaskCreate(install_task, "tpl_install", 8192, NULL, 3, NULL) != pdPASS)
-    {
-        app_ota_end_operation();
-        set_state(APP_TEMPLATE_UPDATE_ERROR, "Nincs elegendő memória a telepítéshez.");
-        return ESP_ERR_NO_MEM;
-    }
     return ESP_OK;
 }
 

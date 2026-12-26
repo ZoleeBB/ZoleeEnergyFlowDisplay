@@ -194,7 +194,7 @@ void app_inverter_tick(void)
         portEXIT_CRITICAL(&sun_lock);
     }
     if (!app_inverter_settings_current(worker->revision)) reload(worker);
-    if (!worker->profile || app_ota_operation_active()) return;
+    if (!worker->profile || app_ota_inverter_paused()) return;
     app_runtime_state_t state;
     app_state_get_runtime(&state);
     if (!state.time_synced) return;

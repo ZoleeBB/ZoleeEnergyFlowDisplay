@@ -18,6 +18,33 @@ A 10,1″-es Master a meglévő 10 KiB-os főfeladatban olvassa a kiválasztott 
 
 **Mi vár még panelmérésre?** A fizikai inverteres üzemre jelenleg nincs mért DMA-minimum. A korábbi Loxone Audio-próbán a 20 795 bájt szabad belső RAM mellett csak 7936 bájtos egybefüggő blokk és 10 995 bájt szabad DMA volt. A Masteren a `/api/diagnostics/tasks` jelentést és a diagnosztika PSRAM-értékét érdemes ugyanazzal a konfigurációval rögzíteni nyugalomban, első és ismételt TLS-kézfogáskor, BLE Slave mellett, majd téma- és adatforrásváltás, valamint OTA után. A kiosztható legnagyobb DMA-blokk, az egyes feladatok legkisebb szabad verme és a visszaálló nyugalmi érték együtt mutatja meg a tényleges tartalékot. A 4B-n a soros diagnosztika és a Slave saját állapotjelzése használható.
 
+## Gyári témák keresése és telepítése a Masteren
+
+A webes kérés a már futó, 8192 bájtos `ota_check` feladat sorába kerül.
+Az automatikus firmware-frissítés kikapcsolt állapotában is használható.
+A kereséshez és telepítéshez így nem kell új, egybefüggő 8192 bájtos verem.
+Például 21 479 bájt szabad belső RAM mellett a 7424 bájtos legnagyobb blokk
+a korábbi indításhoz kevés volt. A képek elengedése elsősorban PSRAM-ot ad vissza.
+
+A kijelző saját feladata a foglalt képernyőre váltáskor elengedi a téma,
+az Otthon-oldal és a képgyorsítótár erőforrásait. A kaputelefon elsőbbséget élvez.
+Ha 10 másodpercen belül nincs visszajelzés, a művelet letöltés nélkül megszakad.
+Siker és hiba után is a normál kijelzőciklus tölti vissza az aktuális nézetet.
+A 4B külön felületén nincs GitHub-tématelepítő, az OTA-feladat kódja közös.
+
+A PNG-k hálózati puffere 32 KiB és egy tartalék bájt PSRAM-ban. A letöltő
+blokkonként lezárja a fájlt és elengedi az SD-zárat. A teljes csomag
+ellenőrzése és cseréje továbbra is a telepítő feladata. A korlát a letöltésre
+vonatkozik, az ellenőrzéshez további memória kell. A statisztika és az
+adatfogadás tovább fut. HTTPS-es inverter esetén a közös kapcsolatfoglalás
+miatt egy mérés késhet. A firmware-frissítés és a témaművelet kizárják egymást.
+
+Panelpróbán ismételd meg a keresést, egy téma és az összes frissítés telepítését,
+majd próbálj megszakított Wi-Fi-kapcsolatot. Ellenőrizd a kiválasztott nézetet,
+a statisztika mintáit, a hibás csomag régi verzióját és a naplózott szabad
+vermet, DMA-t, valamint a diagnosztikában a legnagyobb szabad blokkot.
+Az eseménynaplóban a veremminimum az OTA-feladat indulása óta mért érték.
+
 ## Kutatási alap és alkalmazott javítások
 
 A [Waveshare hivatalos példatárának](https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-X) `08_lvgl_demo_v9`, `09_video_lcd_display` és `10_mp4_player` példái PSRAM-ot és elkülönített grafikus/videó adatútvonalakat használnak. A kamera és MP4 példák képpuffert adnak át a kijelzőnek; ez nem ugyanaz a terhelés, mint PNG-dekódolás, méretezés, átlátszó rétegek és sok LVGL objektum újrarajzolása. A kameraminta beállított 50 FPS-e nem a jelen firmware mért sebessége.

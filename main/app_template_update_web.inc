@@ -52,7 +52,9 @@ static esp_err_t template_updates_post(httpd_req_t *req)
     {
         esp_err_t result = app_template_update_check();
         return template_updates_reply(req, result == ESP_OK ? 200 : 409,
-                                      result == ESP_OK ? NULL : "Egy ellenőrzés vagy telepítés már folyamatban van.");
+                                      result == ESP_OK ? NULL :
+                                      result == ESP_ERR_NO_MEM ? "Nincs memória az állapotkezeléshez." :
+                                      "A frissítési feladat foglalt vagy nem elérhető.");
     }
     char id[40] = {0};
     if (req->content_len < 1 || req->content_len >= sizeof(id) ||
@@ -60,7 +62,9 @@ static esp_err_t template_updates_post(httpd_req_t *req)
         return template_updates_reply(req, 400, "Érvénytelen téma-azonosító.");
     esp_err_t result = app_template_update_install(id);
     return template_updates_reply(req, result == ESP_OK ? 200 : result == ESP_ERR_INVALID_ARG ? 400 : 409,
-                                  result == ESP_OK ? NULL : "Előbb futtasd az ellenőrzést, és várd meg a folyamatban lévő műveletet.");
+                                  result == ESP_OK ? NULL :
+                                  result == ESP_ERR_NO_MEM ? "Nincs memória az állapotkezeléshez." :
+                                  "Előbb futtasd az ellenőrzést, és várd meg a folyamatban lévő műveletet.");
 }
 
 static esp_err_t template_updates_register(httpd_handle_t server)

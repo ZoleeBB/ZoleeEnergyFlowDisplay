@@ -105,7 +105,7 @@ bool app_inverter_http_read(const app_inverter_config_t *cfg,app_energy_sample_t
     if (!strcmp(cfg->profile, "solax_cloud")) assert(https_busy);
     reads++; *s=measurement; *stamp=source_time; return !offline;
 }
-bool app_ota_operation_active(void) { return false; }
+bool app_ota_inverter_paused(void) { return false; }
 bool app_ota_try_background_https(void) { if (https_busy) return false; https_busy=true; return true; }
 void app_ota_end_background_https(void) { assert(https_busy); https_busy=false; }
 bool app_ota_background_post(void (*f)(void *),void *arg) { assert(!arg && !meteo_job); meteo_job=f; return true; }

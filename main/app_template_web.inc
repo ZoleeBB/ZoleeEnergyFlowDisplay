@@ -10,6 +10,12 @@ static bool template_request_authorized(httpd_req_t *req,bool write){
         if(httpd_req_get_hdr_value_str(req,"X-Zolee-Template",header,sizeof(header))!=ESP_OK||strcmp(header,"1")){
             httpd_resp_set_status(req,"403 Forbidden");httpd_resp_sendstr(req,"Hiányzik a sablonkezelő kérésazonosító.");return false;
         }
+        if (app_ota_operation_active())
+        {
+            httpd_resp_set_status(req, "409 Conflict");
+            httpd_resp_sendstr(req, "Frissítés folyamatban. Próbáld újra később.");
+            return false;
+        }
     }return true;
 }
 static esp_err_t template_page(httpd_req_t *req){
