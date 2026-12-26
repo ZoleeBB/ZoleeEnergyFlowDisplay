@@ -654,6 +654,17 @@ static void background_executor_test(void)
     assert(task_creations == created && !task_deletes && !critical_depth);
 }
 
+static unsigned template_runs;
+static void template_job(void)
+{
+    assert(app_ota_operation_active() && !app_ota_inverter_paused());
+    assert(!app_ota_try_begin_operation());
+    assert(app_ota_try_background_https());
+    assert(!app_ota_try_background_https());
+    app_ota_end_background_https();
+    template_runs++;
+}
+
 int main(void)
 {
     assert(sizeof(esp_app_desc_t) == 256);
@@ -797,6 +808,17 @@ int main(void)
     assert(app_ota_start_auto_update(NULL) == ESP_ERR_INVALID_ARG);
     assert(app_ota_start_auto_update(&cfg) == ESP_OK && scheduled_task);
     assert(atomic_load(&s_worker_ready) && s_requests->capacity == 2);
+    assert(!app_ota_post_template(NULL));
+    s_requests->capacity = 0;
+    assert(!app_ota_post_template(template_job));
+    s_requests->capacity = 2;
+    assert(app_ota_post_template(template_job));
+    assert(!app_ota_post_template(template_job) && !app_ota_try_begin_operation());
+    assert(!app_ota_operation_active() && !template_runs);
+    assert(ota_worker_step() && template_runs == 1 && !app_ota_operation_active());
+    assert(app_ota_try_begin_operation() && app_ota_inverter_paused());
+    assert(!app_ota_post_template(template_job) && !app_ota_try_background_https());
+    app_ota_end_operation();
     wifi = false;
     assert(app_ota_request_auto_update() == ESP_ERR_INVALID_STATE);
     wifi = true;

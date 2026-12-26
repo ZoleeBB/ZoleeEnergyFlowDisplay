@@ -20,3 +20,7 @@ esp_err_t app_template_update_check(void);
 esp_err_t app_template_update_install(const char *id);
 /* Webes állapot: {state, tag, message, items:[{id,name,installed,available,update}]} */
 cJSON *app_template_update_status(void);
+
+/* Az UI a saját szálán, a képek elengedése után nyugtázza az adott kérést. */
+unsigned app_template_update_ui_request(void);
+void app_template_update_ui_ready(unsigned request);

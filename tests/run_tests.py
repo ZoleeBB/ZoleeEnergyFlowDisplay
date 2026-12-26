@@ -173,6 +173,14 @@ with tempfile.TemporaryDirectory(prefix='zolee-ble-security-') as directory:
                     '-Itests/stubs', '-Imain', 'tests/test_ble_security.c',
                     'main/app_ble_profile_model.c', '-o', binary], cwd=ROOT, check=True)
     subprocess.run([binary], check=True, timeout=10)
+with tempfile.TemporaryDirectory(prefix='zolee-template-update-') as directory:
+    binary = str(Path(directory) / 'test_template_update')
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra',
+                    '-Werror', '-fsanitize=undefined', '-fno-sanitize-recover=all',
+                    '-Itests/template_update_stubs', '-Itests/ota_stubs', '-Itests/stubs', '-Imain',
+                    'tests/test_template_update.c', 'main/app_template_remote.c', 'main/app_ota_release.c',
+                    '-l:libcjson.so.1', '-o', binary], cwd=ROOT, check=True)
+    subprocess.run([binary], check=True, timeout=10)
 with tempfile.TemporaryDirectory(prefix='zolee-auto-ota-') as directory:
     binary = str(Path(directory) / 'test_ota_auto')
     subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra',

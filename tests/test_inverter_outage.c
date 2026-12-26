@@ -189,7 +189,7 @@ void app_stats_process_sample(const app_energy_sample_t *s)
     assert(s->received_epoch_s == __wrap_time(NULL));
     ++samples;
 }
-bool app_ota_operation_active(void) { return false; }
+bool app_ota_inverter_paused(void) { return false; }
 bool app_ota_try_background_https(void) { abort(); }
 void app_ota_end_background_https(void) { abort(); }
 void app_inverter_http_reset(void) {}

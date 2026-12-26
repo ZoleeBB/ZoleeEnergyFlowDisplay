@@ -43,6 +43,11 @@ static esp_err_t app_web_send_page(httpd_req_t *req, const char *page, bool hu)
 {
     return app_web_send_template(req, page, hu, s_config.data_recept_mode);
 }
+static bool update_active;
+static bool app_ota_operation_active(void)
+{
+    return update_active;
+}
 #include "../main/app_template_web.inc"
 static void request(const char *uri,const unsigned char *bytes,size_t size){
  status=200;chunk_bytes=0;cache_control[0]=0;request_bytes=bytes;request_offset=0;free(response);response=NULL;
@@ -80,6 +85,13 @@ int main(int argc,char **argv){
  authorized=false;request("/api/templates/preview?id=builtin&mode=light",NULL,0);assert(status==401);authorized=true;
  storage_available=true;
  request("/templates",NULL,0);assert(status==200&&strstr(response,"canvas")&&strstr(response,"Ellenőrzés az eszközön"));
+    /* Frissítés közben az olvasás működik, a ZIP törzse már nem kerül az SD-re. */
+    update_active = true;
+    request("/api/templates/install", zip, size);
+    assert(status == 409 && request_offset == 0);
+    request("/api/templates", NULL, 0);
+    assert(status == 200);
+    update_active = false;
  request("/api/templates/validate",zip,size);assert(status==200);cJSON *report=cJSON_Parse(response);assert(report&&cJSON_IsTrue(cJSON_GetObjectItem(report,"valid"))&&cJSON_IsTrue(cJSON_GetObjectItem(report,"installable")));cJSON_Delete(report);
  assert(app_templates_list(NULL,16,NULL)==1);
  request("/api/templates/install",zip,size);assert(status==200&&app_templates_list(NULL,16,NULL)==2);

@@ -56,6 +56,7 @@
 #include "app_loxone_display_grace.h"
 #ifndef APP_TEMPLATE_DESKTOP
 #include "app_ota.h"
+#include "app_template_update.h"
 #endif
 #include "app_loxone_home_layout.h"
 #ifndef _MSC_VER
@@ -2800,8 +2801,23 @@ static void runtime(void *arg)
         {
             if (bsp_display_lock(-1) == ESP_OK)
             {
+                unsigned request = app_template_update_ui_request();
+                if (request)
+                {
+                    /* Előbb az LVGL-objektumok, azután a forrásképek szűnnek meg.
+                     * A lapkérés megmarad, de a lapot újra be kell tölteni. */
+                    home_reset_theme();
+                    home_page = 0;
+                    app_theme_restore_reset(&home_loading_policy);
+                    app_theme_restore_reset(&template_loading_policy);
+                    template_built_valid = false;
+                    template_waiting_for_load = false;
+                    template_loading_requested = !s_cfg.energy_flow_disabled;
+                }
                 busy_screen();
                 bsp_display_unlock();
+                if (request)
+                    app_template_update_ui_ready(request);
             }
             vTaskDelay(pdMS_TO_TICKS(250));
             continue;

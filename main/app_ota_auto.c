@@ -41,6 +41,7 @@ typedef enum
     OTA_REQUEST_DAY_CHANGE = 1,
     OTA_REQUEST_MANUAL = 2,
     OTA_REQUEST_AFTER_RESTART = 3,
+    OTA_REQUEST_TEMPLATE = 4,
 } ota_request_t;
 
 static QueueHandle_t s_requests;
@@ -58,15 +59,22 @@ static bool s_slave_role;
 /* A kijelző runtime feladata olvassa; az atomic_flag nem kérdezhető le. */
 static atomic_bool s_operation_active;
 static atomic_bool s_background_https;
+static atomic_bool s_template_active;
+static void (*s_template_run)(void);
+
+bool app_ota_inverter_paused(void)
+{
+    return s_operation_active;
+}
 
 bool app_ota_try_background_https(void)
 {
     bool idle = false;
-    if (app_ota_operation_active() ||
+    if (app_ota_inverter_paused() ||
         !atomic_compare_exchange_strong(&s_background_https, &idle, true))
         return false;
     /* A két foglalás között az OTA elsőbbséget kérhetett. */
-    if (app_ota_operation_active()) {
+    if (app_ota_inverter_paused()) {
         atomic_store(&s_background_https, false);
         return false;
     }
@@ -96,7 +104,7 @@ void app_ota_end_operation(void)
 
 bool app_ota_operation_active(void)
 {
-    return s_operation_active;
+    return s_operation_active || s_template_active;
 }
 
 bool app_ota_background_post(void (*run)(void *), void *argument)
@@ -756,6 +764,15 @@ static bool ota_worker_step(void)
         day_change_work();
         s_auto_busy = false;
     }
+    else if (request == OTA_REQUEST_TEMPLATE)
+    {
+        /* Csak futáskor álljon meg a kijelző, a sorban várakozás alatt még ne. */
+        s_template_active = true;
+        s_template_run();
+        s_template_run = NULL;
+        s_template_active = false;
+        app_ota_end_operation();
+    }
     else if (request == OTA_REQUEST_AFTER_RESTART)
         after_restart_work();
     else
@@ -807,6 +824,19 @@ static bool request_post(ota_request_t request)
         return false;
     xSemaphoreGive(s_worker_wake);
     return true;
+}
+
+bool app_ota_post_template(void (*run)(void))
+{
+    /* A foglalás a callback helyét is védi. A külön időjárás-slot érintetlen. */
+    if (!run || !atomic_load(&s_worker_ready) || atomic_flag_test_and_set(&s_operation))
+        return false;
+    s_template_run = run;
+    if (request_post(OTA_REQUEST_TEMPLATE))
+        return true;
+    s_template_run = NULL;
+    app_ota_end_operation();
+    return false;
 }
 
 /* Kézi kérésnél a HTTP-task nem végez hálózati vagy flash-műveletet.

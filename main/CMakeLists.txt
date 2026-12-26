@@ -184,6 +184,10 @@ target_compile_options(
     -Werror=frame-larger-than=8192
 )
 
+# A közös 8 KiB-os OTA-vermen ne jelenjen meg nagy helyi tömb.
+set_property(SOURCE app_template_update.c APPEND PROPERTY COMPILE_OPTIONS
+    -fstack-usage -Werror=frame-larger-than=1024)
+
 # A világítás új kódját a valódi, optimalizált RISC-V fordítóval is mérjük.
 # A .su csak build-oldalfájl, nem kerül a firmware-be. Nem növeljük a taskok
 # vermét, és a meglévő általános fordítói korlát is változatlan marad.
