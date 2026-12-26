@@ -54,7 +54,7 @@ A webes felület külön menthető szakaszai:
 | Szakasz | Aktív tiltáskor |
 | --- | --- |
 | Miniserver | Látható, külön mentés; a párosításokat nem módosítja |
-| Adatpárosítás | Csak a **NightMode / Éjszakai mód** sor látható és menthető |
+| Adatpárosítás | A **NightMode / Éjszakai mód** opcionális, a jelenlét és a postajelzés is párosítható |
 | Fogyasztók | Rejtett; korábbi beállításai megmaradnak |
 | Otthon-kártyák | Látható; kizárólag az oldalakat és csempéket menti |
 | Kaputelefon | Látható; saját mentés, külön videós hitelesítéssel |
@@ -63,10 +63,10 @@ Az Otthon-, fogyasztó- és kaputelefon-szakaszok normál módban is különáll
 Az egyik szakasz mentése nem menti a másik szakaszban még szerkesztett adatokat.
 A böngésző háttérfrissítése sem írja felül a helyi szerkesztést.
 
-Tiltáskor a Miniserver kapcsolati adatai és a NightMode párosítása szükségesek;
-a többi energiaadat nem előfeltétel. A korábbi energia-párosítások változatlanul
+Tiltáskor a Miniserver kapcsolati adatai szükségesek. A NightMode opcionális.
+Hiányában a [közös helybeállítás](solar-journey-acceptance.md) alapján számolt napszak használható. A korábbi energia-párosítások változatlanul
 megmaradnak a `loxone.json`-ban. A NightMode az Otthon hátterét és a hívás alatti
-fényerőt vezérli; induláskor nappali az alapállapot, az első érvényes 0/1 értékig.
+fényerőt vezérli. Külső jel és helyadat nélkül a nappali mód az alapállapot.
 Kapcsolatkimaradásnál az utolsó ismert napszak megmarad.
 
 ## Slave-ek és frissítés
