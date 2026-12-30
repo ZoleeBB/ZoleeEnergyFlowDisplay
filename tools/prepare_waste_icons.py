@@ -50,7 +50,7 @@ def main():
     for name, index, width, height in SPECS:
         l, r = BOUNDS[index]
         data = native(image.crop((l, 0, r, image.height)), width, height)
-        lines.append(f'static const uint8_t waste_pixels_{name}[] __attribute__((aligned(4))) = {{')
+        lines.append(f'WASTE_ALIGN static const uint8_t waste_pixels_{name}[] = {{')
         for start in range(0, len(data), 24):
             lines.append('    ' + ','.join(f'0x{x:02x}' for x in data[start:start+24]) + ',')
         lines += ['};', f'WASTE_IMAGE({name}, {width}, {height});']
