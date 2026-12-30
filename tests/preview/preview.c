@@ -423,7 +423,7 @@ static __attribute__((noinline)) void test_waste_overlay(void)
     unsigned screen_children=lv_obj_get_child_count(s_screen);
     app_waste_display_t waste={.enabled=true,.visible=true,.summary={.today=20261231,
         .today_known=true,.tomorrow_known=true,.window_complete=false,
-        .active=APP_WASTE_ALL,.count=5,
+        .active=APP_WASTE_LEGACY_ALL,.count=5,
         .next={20270101,20270101,20270312,20270115},
         .events={{20270101,APP_WASTE_MIXED|APP_WASTE_RECYCLING},
                  {20270108,APP_WASTE_MIXED}, {20270115,APP_WASTE_RECYCLING|APP_WASTE_TREE},
@@ -471,13 +471,19 @@ static __attribute__((noinline)) void test_waste_overlay(void)
     assert(lv_obj_get_child_count(s_screen)==screen_children);
     if (!template_is_active())
     {
-        /* Szélső eset: maximális cím, lejárt cache, 30 nap mind a négy típussal. */
+        /* Szélső eset: maximális cím, lejárt cache, 30 nap mind a nyolc típussal. */
         const char *long_name = "Hosszú településnév hosszú közterülettel és városrésszel, több sorban megjelenítve";
         app_waste_display_name(waste.town, long_name);
         app_waste_display_name(waste.street, long_name);
         app_waste_display_name(waste.district, long_name);
         waste.stale = true;
         waste.summary.count = 30;
+        waste.summary.supported = APP_WASTE_ALL;
+        waste.summary.active = APP_WASTE_ALL;
+        app_waste_display_publish(&waste);
+        app_waste_ui_update(true);
+        lv_obj_update_layout(row);
+        assert(lv_obj_get_width(row) <= 208);
         for (unsigned i = 0; i < 30; ++i)
         {
             waste.summary.events[i].date = 20270101 + i;
@@ -488,6 +494,8 @@ static __attribute__((noinline)) void test_waste_overlay(void)
         lv_obj_t *body = assert_waste_popup_layout(true);
         lv_obj_t *list = lv_obj_get_child(body, -1);
         assert(strstr(lv_label_get_text(list), "2027.01.30."));
+        assert(strstr(lv_label_get_text(list), "Konyhai biohulladék") ||
+               strstr(lv_label_get_text(list), "Kitchen biowaste"));
         lv_obj_scroll_to_y(body, lv_obj_get_scroll_y(body) + lv_obj_get_scroll_bottom(body), LV_ANIM_OFF);
         lv_obj_update_layout(s_screen);
         lv_area_t list_area, body_area;
@@ -498,6 +506,8 @@ static __attribute__((noinline)) void test_waste_overlay(void)
         assert(lv_obj_get_child_count(s_screen) == screen_children);
         /* Üres naptárnál is létrejön a dekoráció. */
         waste.summary.count = 0;
+        waste.summary.active = APP_WASTE_LEGACY_ALL;
+        waste.summary.supported = APP_WASTE_LEGACY_ALL;
         waste.stale = false;
         app_waste_display_name(waste.town, "Gödöllő");
         waste.street[0] = waste.district[0] = 0;

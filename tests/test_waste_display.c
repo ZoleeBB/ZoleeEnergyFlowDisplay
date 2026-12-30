@@ -17,6 +17,7 @@ int main(void)
     app_waste_display_name(display.district,"Körzet 1");
     uint8_t bytes[APP_WASTE_WIRE_SIZE];
     assert(app_waste_wire_encode(&display,bytes));
+    assert(bytes[0] == 1);
     app_waste_display_t decoded;
     assert(app_waste_wire_decode(bytes,sizeof bytes,&decoded));
     assert(decoded.enabled&&!decoded.visible&&decoded.stale&&decoded.last_sync==display.last_sync);
@@ -27,6 +28,24 @@ int main(void)
         bytes[i]^=1;assert(!app_waste_wire_decode(bytes,sizeof bytes,&decoded));bytes[i]^=1;
     }
     assert(!app_waste_wire_decode(bytes,sizeof bytes-1,&decoded));
+    display.summary.supported = APP_WASTE_ALL;
+    display.summary.active = APP_WASTE_ALL;
+    display.summary.events[0].kinds = APP_WASTE_ALL;
+    for (unsigned i = 4; i < APP_WASTE_KIND_COUNT; ++i) display.summary.next[i] = 20270101;
+    assert(app_waste_wire_encode(&display, bytes) && bytes[0] == 2);
+    assert(app_waste_wire_decode(bytes, sizeof bytes, &decoded));
+    assert(decoded.summary.supported == APP_WASTE_ALL && decoded.summary.active == APP_WASTE_ALL);
+    assert(decoded.summary.events[0].kinds == APP_WASTE_ALL);
+    assert(!memcmp(display.summary.next, decoded.summary.next, sizeof display.summary.next));
+    assert(!strcmp(display.town, decoded.town) && !strcmp(display.street, decoded.street));
+    for (unsigned i = 0; i < sizeof bytes; ++i) {
+        bytes[i] ^= 1;
+        assert(!app_waste_wire_decode(bytes, sizeof bytes, &decoded));
+        bytes[i] ^= 1;
+    }
+    display.summary.supported = APP_WASTE_LEGACY_ALL;
+    assert(!app_waste_wire_encode(&display, bytes));
+    display.summary.supported = APP_WASTE_ALL;
     app_waste_display_publish(&display);app_waste_display_get(&decoded);
     assert(decoded.summary.count==3);app_waste_display_clear();app_waste_display_get(&decoded);
     assert(!decoded.enabled&&!decoded.summary.count);

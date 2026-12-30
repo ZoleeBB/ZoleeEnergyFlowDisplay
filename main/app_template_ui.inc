@@ -860,8 +860,8 @@ static void template_waste_bind(bool night)
                !strcmp(ts(template_nodes[i].spec,"text"),subtitle)){
                 replace=template_nodes[i].obj;shadow=template_nodes[i].detail;break;
             }
-    const char *keys[]={"truck","inactive","mixed","recycling","green","tree"};
-    const unsigned widths[]={56,36,32,32,32,32}, heights[]={36,24,36,36,36,36};
+    const char *keys[]={"truck","inactive","mixed","recycling","green","tree","paper","plastic_metal","glass","bio"};
+    const unsigned widths[]={56,36,32,32,32,32,32,32,32,32}, heights[]={36,24,36,36,36,36,36,36,36,36};
     const cJSON *icons=cJSON_GetObjectItemCaseSensitive(waste,"icons");
     const lv_image_dsc_t *overrides[APP_WASTE_UI_ICONS]={0};
     for(unsigned i=0;i<APP_WASTE_UI_ICONS;i++){

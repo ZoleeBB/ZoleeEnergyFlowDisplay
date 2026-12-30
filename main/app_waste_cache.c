@@ -2,7 +2,8 @@
 
 #include <string.h>
 
-#define HEADER_SIZE 24U
+#define HEADER_V1 24U
+#define HEADER_V2 28U
 #define MIN_SYNC UINT64_C(946684800) /* 2000-01-01 UTC */
 #define MAX_SYNC UINT64_C(253402300799) /* 9999-12-31 UTC */
 
@@ -47,14 +48,14 @@ static uint32_t crc32(const uint8_t *p, size_t size)
 }
 
 static size_t names(const char *provider, const app_waste_place_t *place,
-                    const char *fields[4], size_t lengths[4])
+                    const char *fields[4], size_t lengths[4], size_t header_size)
 {
     if (!provider || !place || !place->town || !*provider || !*place->town) return 0;
     fields[0] = provider;
     fields[1] = place->town;
     fields[2] = place->street ? place->street : "";
     fields[3] = place->district ? place->district : "";
-    size_t total = HEADER_SIZE + sizeof(((app_waste_year_t *)0)->days) + 4;
+    size_t total = header_size + sizeof(((app_waste_year_t *)0)->days) + 4;
     for (unsigned i = 0; i < 4; ++i) {
         size_t limit = i == 0 ? APP_WASTE_PROVIDER_ID_MAX : APP_WASTE_MAX_NAME;
         size_t n = 0;
@@ -73,18 +74,24 @@ size_t app_waste_cache_encode(const char *provider, const app_waste_place_t *pla
     if (!buffer || !app_waste_year_valid(year) || !sync_valid(last_sync)) return 0;
     const char *fields[4];
     size_t lengths[4];
-    size_t size = names(provider, place, fields, lengths);
+    bool extended = year->supported || year->first_day || year->last_day;
+    size_t header_size = extended ? HEADER_V2 : HEADER_V1;
+    size_t size = names(provider, place, fields, lengths, header_size);
     if (!size || size > capacity) return 0;
     memcpy(buffer, "ZWCA", 4);
-    buffer[4] = 1; /* Verzió */
-    buffer[5] = 0;
+    buffer[4] = extended ? 2 : 1;
+    buffer[5] = year->supported;
     put16(buffer + 6, year->year);
     put64(buffer + 8, last_sync, 8);
-    size_t position = HEADER_SIZE;
+    size_t position = header_size;
     for (unsigned i = 0; i < 4; ++i) {
         put16(buffer + 16 + 2 * i, (unsigned)lengths[i]);
         memcpy(buffer + position, fields[i], lengths[i]);
         position += lengths[i];
+    }
+    if (extended) {
+        put16(buffer + 24, year->first_day);
+        put16(buffer + 26, year->last_day);
     }
     memcpy(buffer + position, year->days, sizeof year->days);
     position += sizeof year->days;
@@ -96,22 +103,28 @@ bool app_waste_cache_decode(const char *provider, const app_waste_place_t *place
                             unsigned expected_year, const uint8_t *buffer, size_t size,
                             app_waste_year_t *year, uint64_t *last_sync)
 {
-    if (!buffer || !year || !last_sync || size < HEADER_SIZE + 366 + 4 ||
-        size > APP_WASTE_CACHE_MAX || memcmp(buffer, "ZWCA", 4) || buffer[4] != 1 || buffer[5] ||
+    if (!buffer || !year || !last_sync || size < HEADER_V1 + 366 + 4 ||
+        size > APP_WASTE_CACHE_MAX || memcmp(buffer, "ZWCA", 4) || (buffer[4] != 1 && buffer[4] != 2) || (buffer[4] == 1 && buffer[5]) ||
         expected_year < 2000 || expected_year > 9999 || get16(buffer + 6) != expected_year ||
         crc32(buffer, size - 4) != get64(buffer + size - 4, 4)) return false;
     uint64_t stamp = get64(buffer + 8, 8);
     if (!sync_valid(stamp)) return false;
     const char *fields[4];
     size_t lengths[4];
-    if (names(provider, place, fields, lengths) != size) return false;
-    size_t position = HEADER_SIZE;
+    size_t header_size = buffer[4] == 2 ? HEADER_V2 : HEADER_V1;
+    if (names(provider, place, fields, lengths, header_size) != size) return false;
+    size_t position = header_size;
     for (unsigned i = 0; i < 4; ++i) {
         if (get16(buffer + 16 + 2 * i) != lengths[i] ||
             memcmp(buffer + position, fields[i], lengths[i])) return false;
         position += lengths[i];
     }
     app_waste_year_t candidate = {.year = (uint16_t)expected_year};
+    if (buffer[4] == 2) {
+        candidate.supported = buffer[5];
+        candidate.first_day = get16(buffer + 24);
+        candidate.last_day = get16(buffer + 26);
+    }
     memcpy(candidate.days, buffer + position, sizeof candidate.days);
     if (!app_waste_year_valid(&candidate)) return false;
     *year = candidate;

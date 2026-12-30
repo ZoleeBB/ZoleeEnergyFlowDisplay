@@ -38,6 +38,7 @@ typedef struct {
 } reader_t;
 
 static const app_waste_config_t *s_config;
+static const app_waste_provider_t *s_provider;
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static app_waste_year_t s_years[2];
 static uint64_t s_sync[2];
@@ -279,7 +280,7 @@ static fetch_t download(unsigned year, validator_t *new_meta)
     uint8_t *block = NULL;
     int fd = -1;
     fetch_t result = FETCH_ERROR;
-    if (!app_waste_vertikal.url(year, url, sizeof url)) goto done;
+    if (!s_provider->url(year, url, sizeof url)) goto done;
     esp_http_client_config_t config = {.url=url, .crt_bundle_attach=esp_crt_bundle_attach,
         .timeout_ms=10000, .buffer_size=WASTE_BLOCK, .buffer_size_tx=1024, .disable_auto_redirect=true,
         .event_handler=header_event, .user_data=new_meta, .user_agent="ZoleeEnergyFlowDisplay-waste"};
@@ -346,8 +347,8 @@ static bool refresh_year(unsigned year, uint64_t now, bool optional, bool *missi
     if (ok) {
         app_waste_reader_t source = {reader_read, reader_rewind, &reader};
         app_waste_place_t place = selected_place();
-        app_waste_result_t parsed = s_config->enabled ? app_waste_vertikal.extract(source, year, &place, &calendar)
-            : app_waste_vertikal.locations(source, year, APP_WASTE_TOWNS, NULL, discard_name, NULL);
+        app_waste_result_t parsed = s_config->enabled ? s_provider->extract(source, year, &place, &calendar)
+            : s_provider->locations(source, year, APP_WASTE_TOWNS, NULL, discard_name, NULL);
         extracted = s_config->enabled && parsed == APP_WASTE_OK;
         /* Az új hely kiválasztása előtt akkor is menthető a katalógus, ha a
          * korábban kiválasztott hely már nem található. */
@@ -410,6 +411,8 @@ static bool schedule(void)
 void app_waste_runtime_init(const app_config_t *config)
 {
     if (!config || config->data_recept_mode == APP_DATA_SLAVE) return;
+    s_provider = app_waste_provider_find(config->waste.provider);
+    if (!s_provider) return;
     s_config = &config->waste;
     publish();
 }
@@ -454,6 +457,7 @@ bool app_waste_runtime_busy(void) { return atomic_load(&s_pending) || atomic_loa
 
 unsigned app_waste_runtime_catalog_year(void)
 {
+    if (!s_provider) return 0;
     uint64_t now; app_waste_date_t day; unsigned minute;
     if (!local_now(&now,&day,&minute,NULL)) return 0;
     unsigned year = day/10000;
@@ -478,7 +482,7 @@ app_waste_result_t app_waste_runtime_locations(app_waste_location_level_t level,
     reader_t reader;
     app_waste_result_t result = APP_WASTE_IO_ERROR;
     if (reader_open(&reader,catalog_paths[year%2])) {
-        result = app_waste_vertikal.locations((app_waste_reader_t){reader_read,reader_rewind,&reader},
+        result = s_provider->locations((app_waste_reader_t){reader_read,reader_rewind,&reader},
                                              year,level,place,emit,context);
         reader_close(&reader);
     }

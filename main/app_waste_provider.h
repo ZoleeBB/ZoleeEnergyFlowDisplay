@@ -50,3 +50,6 @@ typedef struct {
 } app_waste_provider_t;
 
 extern const app_waste_provider_t app_waste_vertikal;
+
+/* Ismeretlen vagy még nem ellenőrzött forráshoz nincs hálózati adapter. */
+const app_waste_provider_t *app_waste_provider_find(const char *id);

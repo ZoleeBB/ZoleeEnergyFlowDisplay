@@ -68,16 +68,23 @@ Az évenként változó körzetindex helyett a hely szöveges neve mentődik.
 
 ## Megjelenítőréteg és saját témák
 
-A központi, jóváhagyott öt piktogram a firmware-ben egyszer szerepel:
-aktív kukásautó 56×36, inaktív változat 36×24, négy hulladéktípus 32×36 pixel.
-A hat natív LVGL RGB565A8 tömb együttes pixeladata **22 464 bájt**.
+A központi, jóváhagyott kilenc piktogram a firmware-ben egyszer szerepel:
+aktív kukásautó 56×36, inaktív változat 36×24, nyolc hulladéktípus 32×36 pixel.
+A meglévő hat natív LVGL RGB565A8 tömb 22 464 bájt; a négy további
+(papír, műanyag és fém, üveg, konyhai biohulladék) összesen **13 824 bájt**.
+Az új ikonok importálásához a generátornak a `--extended` kapcsolót kell átadni.
+Az eredeti öt piktogram változatlan. A VERTIKAL továbbra is csak a négy
+eddigi hulladéktípust használja.
 Az eredeti nagy látványterv nincs a repóban; az importáló
 `tools/prepare_waste_icons.py` csak jóváhagyott RGBA-forrással futtatandó.
 A központi alapikonokhoz nincs PNG-dekódolás és SD-olvasás.
 
 Az összes gyári energiatémához és a beépített Rendszer témához van közös
-megjelenítőréteg. A gyári nézeteken a teljes, 208×38 pixeles, akár öt ikonos
-sor témánként külön ellenőrzött helyet kap, így az alcím is olvasható marad.
+megjelenítőréteg. A gyári nézeteken a teljes, 208×38 pixeles, legfeljebb
+kilenc ikont befogadó sor témánként külön ellenőrzött helyet kap, így az alcím is olvasható marad.
+Öt vagy több egyidejű hulladéktípusnál a teljes sor arányosan zsugorodik,
+hogy ugyanabba a 208×38-as területbe férjen. További képelemek csak akkor
+jönnek létre, ha ténylegesen szükség van rájuk.
 A Nap pálya témán a jelzés közvetlenül a „Tiszta energia. Zöldebb holnap.”
 felirat alá kerül, a rendkívüli hálózati állapot buborékja alább jelenik meg.
 A beépített Rendszer fejlécében a programnév egy sorba kerül, hogy alatta a
@@ -99,7 +106,7 @@ jelzés, a projektcím, az időjárás és a postaláda egyidejűleg is elférje
 
 A `replace_label` opcionális, pontos szövegegyezéssel a dekoratív feliratot
 cseréli le. Ikonkulcsok: `truck`, `inactive`, `mixed`, `recycling`,
-`green`, `tree`. Bármelyik kihagyható: a központi alapértelmezés marad;
+`green`, `tree`, `paper`, `plastic_metal`, `glass`, `bio`. Bármelyik kihagyható: a központi alapértelmezés marad;
 ha csak a kukásautót cserélik, annak kicsinyített változata lesz inaktív.
 A fájlok a téma ZIP-jében legyenek. A meglévő 32 képes/nyers változatos
 korlát továbbra is érvényes; az ikonokhoz a meglévő nyers RGB565A8
@@ -121,16 +128,42 @@ típusokat, amikor a Master szerint aktív a szállítási időablak (előző na
 éjféltől a szállítás napján beállított időpontig). Nincs inaktív ikon vagy
 részletes ablak; az adott Slave láthatósági kapcsolója továbbra is érvényes.
 
+## További adatforrások előkészítése
+
+A fenti nyolctípusos megjelenítőréteg és a részleges lefedettség
+szolgáltatótól független. Új, éles forrás csak akkor engedélyezhető, ha
+a konkrét, címhez kötött HTTPS-kérés és gépi válasza ellenőrizhető,
+a naptár lefedettsége meghatározható, a hibás válasz pedig nem rontja
+el a mentett naptárt. PDF, headless böngésző és köztes szerver nem része
+a megoldásnak.
+
+A MOHU központi [hulladéknaptára](https://mohu.hu/hu/hulladeknaptar)
+2026. december 30-án címre keresve éves böngészős naptárt és hét
+külön típust jelenített meg. A nyers adatkérés és -válasz közvetlen
+ellenőrzése még nem sikerült; a MOHU ezért ebben az állapotban **nem
+választható adatforrás**. A meglévő éves VERTIKAL-integráció változatlanul
+használható. A MOHU adapter hozzáadásakor címellenőrzés, szolgáltatóhoz
+és teljes címhez kötött cache, valamint valódi válaszokon alapuló
+regressziós teszt szükséges.
+
 ## Műszaki modulok és ellenőrzés
 
-- `app_waste_provider.h`, `app_waste_vertikal.c`: bővíthető szolgáltatói
+- `app_waste_provider.h/.c`, `app_waste_vertikal.c`: bővíthető szolgáltatói
   interfész, streamelt lista és hely szerinti kivonat.
-- `app_waste_calendar.c`: két, évenként 368 bájtos napi maszkból
-  kiszámított állapot, DST-független helyi naptári napokkal.
+- `app_waste_calendar.c`: két, évenként 374 bájtos naptárszerkezetből
+  kiszámított állapot, DST-független helyi naptári napokkal. Az egybájtos napi
+  maszk nyolc típust kezel; az opcionális első/utolsó nap megkülönbözteti a
+  gördülő naptár nem ismert napjait az üres napoktól.
 - `app_waste_cache.c`, `app_waste_runtime.c`: cache, frissítési ütemezés,
-  a tényleges hálózati és SD-műveletek.
+  a tényleges hálózati és SD-műveletek. A kiterjesztett, v2 cache
+  megőrzi a támogatott típusokat és a pontos lefedettséget. A teljes éves,
+  négytípusos VERTIKAL a korábbi v1 formátumot olvassa és írja.
 - `app_waste_display.c`: 392 bájtos verziózott/CRC-s hitelesített GATT
   állapot, csak a kiválasztott hely és a tömör megjelenítési adatok.
+  A VERTIKAL v1 üzenete változatlan méretű és formátumú. A kibővített
+  típusokhoz v2 szükséges mindkét oldalon; a nyolc dátum tömörítve fér el
+  ugyanabban a 392 bájtos keretben, a három teljes UTF-8 mező is megmarad.
+  Régi Slave a v2 keretet nem értelmezi, ezért az ilyen forráshoz Slave-frissítés kell.
   A Slave 30 s-onként ellenőrzi; nincs szolgáltatói internetkapcsolata.
   Kapcsolatvesztéskor a pillanatkép törlődik; a Master offline cache-e ettől
   függetlenül megmarad. A 4B-n a kaputelefon elsőbbsége megmarad, de a
