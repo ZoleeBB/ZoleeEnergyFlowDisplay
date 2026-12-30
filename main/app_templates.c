@@ -614,13 +614,17 @@ static bool validate_scene(const cJSON *scene)
             if (!color(str(palette, keys[i])))
                 return false;
     }
-    const cJSON *hotspot = cJSON_GetObjectItemCaseSensitive(scene, "home_hotspot");
-    if (hotspot && (!cJSON_IsObject(hotspot) || !number(hotspot,"x",0,1279,false) ||
-        !number(hotspot,"y",0,799,false) || !number(hotspot,"w",1,1280,false) ||
-        !number(hotspot,"h",1,800,false) ||
-        cJSON_GetObjectItem(hotspot,"x")->valueint + cJSON_GetObjectItem(hotspot,"w")->valueint > 1280 ||
-        cJSON_GetObjectItem(hotspot,"y")->valueint + cJSON_GetObjectItem(hotspot,"h")->valueint > 800))
-        return false;
+    const char *hotspot_keys[] = {"home_hotspot", "grid_hotspot"};
+    for (unsigned i = 0; i < sizeof(hotspot_keys) / sizeof(hotspot_keys[0]); ++i)
+    {
+        const cJSON *hotspot = cJSON_GetObjectItemCaseSensitive(scene, hotspot_keys[i]);
+        if (hotspot && (!cJSON_IsObject(hotspot) || !number(hotspot,"x",0,1279,false) ||
+            !number(hotspot,"y",0,799,false) || !number(hotspot,"w",1,1280,false) ||
+            !number(hotspot,"h",1,800,false) ||
+            cJSON_GetObjectItem(hotspot,"x")->valueint + cJSON_GetObjectItem(hotspot,"w")->valueint > 1280 ||
+            cJSON_GetObjectItem(hotspot,"y")->valueint + cJSON_GetObjectItem(hotspot,"h")->valueint > 800))
+            return false;
+    }
     const cJSON *waste = cJSON_GetObjectItemCaseSensitive(scene, "waste_calendar");
     if (waste) {
         if (!cJSON_IsObject(waste) || !number(waste,"x",0,1072,false) ||

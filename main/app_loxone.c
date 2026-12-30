@@ -549,6 +549,7 @@ static void invalidate(bool configured)
      * és a jelenlét sem sötétíthet el egy hibát mutató kijelzőt. */
     s_signals.presence.valid = s_signals.presence.active = false;
     s_signals.mail.valid = s_signals.mail.active = false;
+    s_signals.grid_currents = (lx_grid_currents_t){0};
     s_home_live = false;
     app_loxone_audio_session(NULL, NULL, false);
     lighting_invalidate_locked();
@@ -595,6 +596,7 @@ static void saved_config_apply(const lx_config_t *next)
             s_presence_revision = 1;
         s_signals.presence.valid = s_signals.presence.active = false;
     }
+    s_signals.grid_currents = (lx_grid_currents_t){0};
     s_saved = *next;
     s_password = next->password[0] != 0;
     s_intercom_generation++;
@@ -892,6 +894,13 @@ esp_err_t app_loxone_request(const cJSON *body,bool save)
         }
         else
         {
+            const cJSON *breaker = cJSON_GetObjectItemCaseSensitive(body, "grid_breaker_amps");
+            if (breaker && !s_energy_disabled)
+            {
+                cJSON *value = cJSON_Duplicate(breaker, true);
+                ok = value && cJSON_ReplaceItemInObjectCaseSensitive(merged, "grid_breaker_amps", value);
+                if (!ok) cJSON_Delete(value);
+            }
             cJSON *maps = cJSON_GetObjectItemCaseSensitive(merged, "mappings");
             const cJSON *input = cJSON_GetObjectItemCaseSensitive(body, "mappings");
             for (int i = 0; ok && i < LX_FIELD_COUNT; i++)
@@ -912,6 +921,15 @@ esp_err_t app_loxone_request(const cJSON *body,bool save)
     /* Régebbi, teljes mentést küldő weboldal se törölhesse az új beállítást. */
     if (ok && !r->config.presence.timeout_seconds)
         r->config.presence = s_saved.presence;
+    if (ok && (s_energy_disabled || (!scoped && !cJSON_HasObjectItem(body, "grid_breaker_amps"))))
+        r->config.grid_breaker_amps = s_saved.grid_breaker_amps;
+    if (ok && !scoped)
+    {
+        const cJSON *input = cJSON_GetObjectItemCaseSensitive(body, "mappings");
+        for (unsigned i = LX_FIELD_CURRENT_FIRST; i < LX_FIELD_COUNT; ++i)
+            if (!cJSON_HasObjectItem(input, lx_fields[i].name))
+                r->config.map[i] = s_saved.map[i];
+    }
     r->config.energy_flow_disabled = s_energy_disabled;
     const cJSON *password=cJSON_GetObjectItemCaseSensitive(body,"password");
     if (!strcmp(scope, "mappings") || presence_scope)
@@ -1028,6 +1046,7 @@ static bool update_values(int type, const uint8_t *data, size_t size)
         s_signals.mail.valid = true;
         s_signals.mail.active = s_values.value[LX_FIELD_MAIL] > 0;
     }
+    lx_grid_currents_snapshot(s_session_config, &s_values, &s_signals.grid_currents);
     int visible_page = s_light_page;
     unsigned visible_first, visible_count;
     if (visible_page >= 0 && !lx_home_page_range(s_home, (unsigned)visible_page, &visible_first, &visible_count))
@@ -1480,6 +1499,9 @@ bool app_loxone_signals(app_loxone_signals_t *out)
     *out = s_signals;
     out->presence_config = s_saved.presence;
     out->presence_revision = s_presence_revision;
+    /* Kapcsolat nélkül csak a mentett párosítás látszhat, régi mérés nem. */
+    if (!s_home_live)
+        lx_grid_currents_snapshot(&s_saved, NULL, &out->grid_currents);
     out->presence.configured = s_saved.map[LX_FIELD_PRESENCE].uuid[0] != 0;
     out->mail.configured = s_saved.map[LX_FIELD_MAIL].uuid[0] != 0;
     if (!out->presence.configured)

@@ -30,7 +30,10 @@ const lx_field_t lx_fields[LX_FIELD_COUNT] = {{"PowerGrid", true, false},
                                               {"Presence", false, true},
                                               {"MailArrived", false, true},
                                               {"RelativeHumidity", false, false},
-                                              {"BatteryMinSoc", false, false}};
+                                              {"BatteryMinSoc", false, false},
+                                              {"GridCurrentL1", false, false},
+                                              {"GridCurrentL2", false, false},
+                                              {"GridCurrentL3", false, false}};
 static const char *str(const cJSON *o, const char *key)
 {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, key);
@@ -121,6 +124,15 @@ bool lx_config_parse(const cJSON *root, lx_config_t *cfg, bool require_mappings)
         cfg->presence.blank_at_night = cJSON_IsTrue(night);
         cfg->presence.timeout_seconds = (uint32_t)timeout->valuedouble;
     }
+    const cJSON *breaker = cJSON_GetObjectItemCaseSensitive(root, "grid_breaker_amps");
+    if (breaker)
+    {
+        if (!cJSON_IsNumber(breaker) || !isfinite(breaker->valuedouble) ||
+            breaker->valuedouble < 0 || breaker->valuedouble > LX_BREAKER_MAX_A ||
+            (breaker->valuedouble > 0 && breaker->valuedouble < 0.1))
+            return false;
+        cfg->grid_breaker_amps = breaker->valuedouble;
+    }
     const cJSON *maps = cJSON_GetObjectItemCaseSensitive(root, "mappings");
     if (maps && !cJSON_IsObject(maps))
         return false;
@@ -176,6 +188,7 @@ cJSON *lx_config_json(const lx_config_t *cfg)
         !cJSON_AddBoolToObject(root, "tls", cfg->tls) ||
         !cJSON_AddStringToObject(root, "ca_pem", cfg->ca_pem) ||
         !cJSON_AddStringToObject(root, "username", cfg->username) ||
+        !cJSON_AddNumberToObject(root, "grid_breaker_amps", cfg->grid_breaker_amps) ||
         !cJSON_AddItemToObject(root, "mappings", maps))
     {
         cJSON_Delete(root);
@@ -275,7 +288,8 @@ bool lx_values_update(
                     double value = raw * cfg->map[i].scale + cfg->map[i].offset;
                     if (!isfinite(value))
                     {
-                        if (i != LX_FIELD_HUMIDITY && i != LX_FIELD_BATTERY_TEMP && i != LX_FIELD_MIN_SOC)
+                        if (i != LX_FIELD_HUMIDITY && i != LX_FIELD_BATTERY_TEMP && i != LX_FIELD_MIN_SOC &&
+                            i < LX_FIELD_CURRENT_FIRST)
                             return false;
                         /* Hibás opcionális érték csak önmagát rejtse el. */
                         v->value[i] = 0;
@@ -291,6 +305,30 @@ bool lx_values_update(
     *target = next;
     return true;
 }
+void lx_grid_currents_snapshot(const lx_config_t *cfg, const lx_values_t *values,
+                               lx_grid_currents_t *out)
+{
+    *out = (lx_grid_currents_t){0};
+    if (cfg->energy_flow_disabled || cfg->grid_breaker_amps <= 0)
+        return;
+    out->breaker_amps = cfg->grid_breaker_amps;
+    for (unsigned i = 0; i < LX_CURRENT_COUNT; ++i)
+    {
+        unsigned field = LX_FIELD_CURRENT_FIRST + i;
+        if (!cfg->map[field].uuid[0])
+            continue;
+        out->configured_mask |= 1U << i;
+        /* Az előjeles mérés abszolút értéke terheli a kismegszakítót.
+         * A hibás opcionális mérés nem jelent nulla áramerősséget. */
+        if (values && values->seen[field] && isfinite(values->value[field]) &&
+            fabs(values->value[field]) <= 10000)
+        {
+            out->amps[i] = fabs(values->value[field]);
+            out->valid_mask |= 1U << i;
+        }
+    }
+}
+
 cJSON *lx_values_payload(const lx_values_t *v, const lx_config_t *cfg)
 {
     for (int i = 0; i < LX_FIELD_COUNT; i++)

@@ -450,8 +450,11 @@ static bool home_modal_is_open(void)
 /* Képernyőcsere, kapcsolatvesztés és kaputelefon azonos kapun vonja vissza
  * a modalokat és parancsokat. A megmaradó kártyafa referenciáit ez nem
  * törölheti: azt csak a clear() dobja el. A hívó tartja az LVGL-zárat. */
+static void grid_current_close(void);
+static void grid_current_reset(void);
 static void home_controls_suspend(void)
 {
+    grid_current_close();
     lighting_ui_reset();
     shading_ui_reset();
     controls_ui_reset();
@@ -475,6 +478,7 @@ static void clear(void)
     moon_reset();
 #endif
     app_waste_ui_reset();
+    grid_current_reset();
     s_pair_pad = s_pair_mask = s_pair_countdown = s_pair_window_label = NULL;
     memset(s_pair_digits, 0, sizeof(s_pair_digits));
     s_dash = NULL;
@@ -583,6 +587,8 @@ static void fmt_dec(char *out, size_t n, double v, int d)
     }
 }
 /* Teljesítmény formázása: 1 kW alatt egész W, felette egy tizedes kW. */
+#include "app_grid_current_ui.inc"
+
 static void fmt_power(char *out, size_t n, double kw)
 {
     double a = fabs(kw);
@@ -1011,6 +1017,7 @@ static void build_dashboard(bool night)
 
     /* Hálózat felül. */
     s_grid_node = energy_circle(flow, 245, 100, 92, &app_img_grid, &s_grid_icon, night, GREEN);
+    grid_current_bind(flow, 199, 54, 92, 92, 0, 0, 0, night);
 
     s_grid = lbl(flow, "-", 170, 12, APP_FONT_22, night ? TEXT_DARK : TEXT_LIGHT);
     lv_obj_set_width(s_grid, 150);
@@ -1542,6 +1549,7 @@ static void __attribute__((noinline)) setup_ui_tick(void)
 static void animation_tick(lv_timer_t *timer)
 {
     (void)timer;
+    grid_current_timeout();
 #ifndef APP_TEMPLATE_DESKTOP
     moon_timeout();
     if (!s_started && s_view != VIEW_FATAL && app_boot_config_setup_pending()) {
@@ -2495,6 +2503,7 @@ static void render_runtime(app_runtime_state_t rt, app_energy_sample_t s, bool h
             s_last_night = s.night_mode;
         }
         app_waste_ui_update(true);
+        grid_current_update(&s_loxone_signals.grid_currents);
         if (template_is_active())
             template_update(&s, &s_stats_snapshot);
         else

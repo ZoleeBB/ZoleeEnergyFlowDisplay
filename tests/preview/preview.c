@@ -406,6 +406,69 @@ static __attribute__((noinline)) void test_waste_overlay(void)
     assert(lv_obj_get_child_count(s_dash)==children);
 }
 
+/* A popup valódi LVGL objektumain mérjük a sávot, a színt, az időzítőt és
+ * a változatlan pillanatkép újrarajzolását minden gyári témán. */
+static __attribute__((noinline)) void test_grid_current_overlay(const cJSON *scene, bool night)
+{
+    app_data_mode_t mode = s_cfg.data_recept_mode;
+    unsigned existing = grid_current_ui.triggers;
+    if (!existing)
+    {
+        s_cfg.data_recept_mode = APP_DATA_SLAVE;
+        if (scene) template_grid_current_bind(scene, night);
+        else grid_current_bind(lv_obj_get_parent(s_grid_node), 199, 54, 92, 92, 0, 0, 0, night);
+        assert(grid_current_ui.triggers == 0);
+        s_cfg.data_recept_mode = APP_DATA_LOXONE;
+        if (scene) template_grid_current_bind(scene, night);
+        else grid_current_bind(lv_obj_get_parent(s_grid_node), 199, 54, 92, 92, 0, 0, 0, night);
+    }
+    assert(grid_current_ui.triggers > 0);
+    assert(lv_obj_has_flag(grid_current_ui.trigger[0], LV_OBJ_FLAG_HIDDEN));
+    lx_grid_currents_t current = {.breaker_amps = 32, .amps = {16, 30.4, 0}, .configured_mask = 3, .valid_mask = 3};
+    grid_current_update(&current);
+    assert(!lv_obj_has_flag(grid_current_ui.trigger[0], LV_OBJ_FLAG_HIDDEN));
+    lv_obj_send_event(grid_current_ui.trigger[0], LV_EVENT_SHORT_CLICKED, NULL);
+    assert(grid_current_ui.popup);
+    assert(lv_bar_get_value(grid_current_ui.bar[0]) == 400);
+    assert(lv_bar_get_value(grid_current_ui.bar[1]) == 760);
+    assert(lv_bar_get_value(grid_current_ui.bar[2]) == 0);
+    assert(lv_color_eq(lv_obj_get_style_bg_color(grid_current_ui.bar[1], LV_PART_INDICATOR), c(0xF52232)));
+    assert(!strcmp(lv_label_get_text(grid_current_ui.percent[2]), tr("Nincs párosítva", "Not mapped")));
+    lv_obj_update_layout(s_screen);
+    if (!scene) save_frame(night ? "grid-current-dark" : "grid-current-light");
+    lv_display_t *display = lv_display_get_default();
+    unsigned invalidations = 0;
+    lv_display_add_event_cb(display, count_invalidations, LV_EVENT_INVALIDATE_AREA, &invalidations);
+    grid_current_update(&current);
+    lv_display_remove_event_cb_with_user_data(display, count_invalidations, &invalidations);
+    assert(invalidations == 0);
+    current.amps[0] = 40;
+    current.valid_mask = 1;
+    grid_current_update(&current);
+    assert(lv_bar_get_value(grid_current_ui.bar[0]) == APP_GRID_CURRENT_BAR_MAX);
+    assert(!strcmp(lv_label_get_text(grid_current_ui.percent[1]), tr("Nincs adat", "No data")));
+    grid_current_ui.touched = esp_timer_get_time() - APP_GRID_CURRENT_POPUP_US + 1;
+    grid_current_timeout();
+    assert(grid_current_ui.popup);
+    grid_current_ui.touched--;
+    grid_current_timeout();
+    assert(!grid_current_ui.popup);
+    lv_obj_send_event(grid_current_ui.trigger[0], LV_EVENT_SHORT_CLICKED, NULL);
+    assert(grid_current_ui.popup);
+    lv_obj_send_event(grid_current_ui.popup, LV_EVENT_CLICKED, NULL);
+    assert(!grid_current_ui.popup);
+    current = (lx_grid_currents_t){0};
+    grid_current_update(&current);
+    assert(lv_obj_has_flag(grid_current_ui.trigger[0], LV_OBJ_FLAG_HIDDEN));
+    if (!existing)
+    {
+        for (unsigned i = 0; i < grid_current_ui.triggers; ++i)
+            lv_obj_delete(grid_current_ui.trigger[i]);
+        grid_current_reset();
+    }
+    s_cfg.data_recept_mode = mode;
+}
+
 static void test_theme_readability(void){
     const char *id=template_view.id;
     if(!strcmp(id,"02-energy-paths")){
@@ -3635,6 +3698,7 @@ int main(void)
                 if(!strcmp(template_view.id,"08-statistics"))expected_bg=night?0x1B2B38:0xE8F2EE;
                 assert(lv_color_eq(lv_obj_get_style_bg_color(s_screen,0),c(expected_bg)));
                 test_waste_overlay();
+                test_grid_current_overlay(scene, night);
                 test_humidity_ui(&sample);test_weather_visibility(&sample);test_template_weather(&sample);test_template_motion();test_template_indicators(&sample);test_flow_rendering();test_solar_battery_route();test_legacy_solar_battery_route();test_theme_readability();test_calm_dashboard(&sample);test_orbit_dashboard(&sample);test_template_grid_restored(&sample);test_solar_status(&sample);test_solar_comparison_colors(&sample);test_solar_dashboard(&sample);test_solar_sunset(&sample);test_solar_mode_transitions(rt,&sample);
                 if (!strcmp(list[i].id, "03-instruments")) {
                     app_energy_sample_t wide = sample;
@@ -3890,6 +3954,7 @@ int main(void)
         builtin_sample.has_sun_radiation=!night;
         build_dashboard(night);s_last_night=night;update(&builtin_sample,&fixture);
         test_waste_overlay();
+        test_grid_current_overlay(NULL, night);
         save_frame(night?"builtin-dark":"builtin-light");
         builtin_sample.status = 5;
         update(&builtin_sample, &fixture);

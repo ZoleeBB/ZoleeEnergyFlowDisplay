@@ -48,6 +48,7 @@ typedef struct
     app_loxone_signal_t presence, mail;
     lx_presence_config_t presence_config;
     unsigned presence_revision;
+    lx_grid_currents_t grid_currents;
 } app_loxone_signals_t;
 bool app_loxone_signals(app_loxone_signals_t *out);
 

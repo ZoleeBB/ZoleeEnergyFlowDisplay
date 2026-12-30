@@ -479,3 +479,22 @@ A központi firmware-ikonok minden témán alapértelmezettek. Saját témacsoma
 a jelenet `waste_calendar` objektumában külön megadható a sor helye, az
 opcionálisan lecserélt felirat és ikontípusonként az egyedi PNG. A pontos
 mezők és méretkorlátok a [Hulladéknaptár leírásban](development/waste-collection-calendar.md#megjelenítőréteg-és-saját-témák) találhatók.
+
+
+### Hálózati fázisterhelés érintési területe (Loxone Master)
+
+A rendszer a meglévő `flow_grid.png` / `grid.png` hálózati képet
+(vagy `source: "grid"` jelölésű képet), illetve ennek hiányában a
+hálózati értéket használja. A háttérbe rajzolt oszlopos gyári témákhoz
+az OTA tartalmaz érintési koordinátát. A hálózati ikon nélküli Napi
+mérleg, Energiastatisztika és Akku diagnosztika a már beépített
+hálózati ikont használja a funkció aktiválásakor. Egyéni témánál
+az érintési terület a világos és sötét jelenetben külön felülírható:
+
+```json
+"grid_hotspot": {"x": 100, "y": 120, "w": 96, "h": 96}
+```
+
+A téglalapnak a 1280 × 800 képernyőn belül kell maradnia, és nem kell
+új képet beilleszteni, ha a hálózati grafika már a háttér része.
+A részletek: [Loxone fázisterhelés](loxone-direct.md#hálózati-fázisterhelés-csak-loxone-master).

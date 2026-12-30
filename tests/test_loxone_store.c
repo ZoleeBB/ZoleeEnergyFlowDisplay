@@ -27,6 +27,7 @@ static void write_file(cJSON *o){char *body=cJSON_PrintUnformatted(o);assert(bod
 int main(void)
 {
     lx_config_t cfg,out;lx_config_defaults(&cfg);strcpy(cfg.host,"192.168.2.10");strcpy(cfg.username,"kijelzo");strcpy(cfg.password,"Secret-Test-Password");
+    cfg.grid_breaker_amps = 32;
     cfg.presence = (lx_presence_config_t){.blank_at_day = true, .blank_at_night = false,
                                          .timeout_seconds = 86400};
     strcpy(cfg.map[0].uuid,"11223344-5566-7788-99aabbccddeeff00");
@@ -36,13 +37,16 @@ int main(void)
     assert(app_loxone_store_load(&out)==ESP_OK&&strcmp(out.password,cfg.password)==0);
     assert(out.presence.blank_at_day && !out.presence.blank_at_night &&
            out.presence.timeout_seconds == 86400);
+    assert(out.grid_breaker_amps == 32);
     /* Korábbi mentésben még nincs jelenlétprofil: az új mezők nem tehetik
      * olvashatatlanná a párosításokat és a titkosított jelszót. */
     cJSON *legacy = cJSON_Duplicate(first, true);
     cJSON_DeleteItemFromObjectCaseSensitive(legacy, "presence");
+    cJSON_DeleteItemFromObjectCaseSensitive(legacy, "grid_breaker_amps");
     write_file(legacy);
     assert(app_loxone_store_load(&out) == ESP_OK && !strcmp(out.password, cfg.password));
     assert(!out.presence.blank_at_day && out.presence.blank_at_night && !out.presence.timeout_seconds);
+    assert(out.grid_breaker_amps == 0);
     cJSON_Delete(legacy);
     write_file(first);
     for(int i=LX_SUN_FIRST;i<LX_FIELD_COUNT;i++){assert(strcmp(out.map[i].uuid,cfg.map[i].uuid)==0);assert(out.map[i].scale==0.5&&out.map[i].offset==i);}
