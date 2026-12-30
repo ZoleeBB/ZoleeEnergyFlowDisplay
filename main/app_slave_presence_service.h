@@ -20,6 +20,7 @@ bool app_slave_presence_service_snapshot(app_slave_presence_snapshot_t *out);
 bool app_slave_presence_service_brightness(const app_slave_identity_t *identity,
                                            uint8_t *day, uint8_t *night);
 /* Az elavult webes szerkesztés nem írhat felül újabb profilt. */
+bool app_slave_presence_service_waste_visible(const app_slave_identity_t *identity);
 bool app_slave_presence_service_update(const app_slave_identity_t *identity,
                                        const app_slave_presence_profile_t *profile,
                                        uint32_t expected_revision);

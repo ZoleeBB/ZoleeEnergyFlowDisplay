@@ -234,7 +234,7 @@ static void codec_tests(void)
     profile.night_brightness = 9;
     assert(app_slave_presence_update(&table, 0, &profile, NULL));
     assert(store_encode(&table, wire));
-    assert(wire[2] == 3 && wire[4 + 134] == 65 && wire[4 + 135] == 9);
+    assert(wire[2] == 4 && wire[4 + 134] == 65 && wire[4 + 135] == 9);
     assert(store_decode(wire, sizeof(wire), &decoded));
     assert(decoded.peers[0].profile.day_brightness == 65);
     assert(decoded.peers[0].profile.night_brightness == 9);
@@ -244,7 +244,17 @@ static void codec_tests(void)
     assert(store_decode(wire, sizeof(wire), &decoded));
     assert(decoded.peers[0].profile.blank_at_day && decoded.peers[0].profile.blank_at_night);
     assert(!store_encode_version(&table, wire, 2));
+    assert(store_encode_version(&table, wire, 3));
+    assert(store_decode(wire, sizeof(wire), &decoded) && !decoded.peers[0].profile.waste_hidden);
+    profile.waste_hidden = true;
+    assert(app_slave_presence_update(&table, 0, &profile, NULL));
+    assert(!store_encode_version(&table, wire, 3));
+    assert(store_encode(&table, wire) && (wire[4+129] & 16));
+    assert(store_decode(wire, sizeof(wire), &decoded) && decoded.peers[0].profile.waste_hidden);
+    profile.waste_hidden = false;
+    assert(app_slave_presence_update(&table, 0, &profile, NULL));
     assert(store_encode(&table, wire));
+    assert(store_decode(wire, sizeof(wire), &decoded));
     app_slave_presence_table_t saved = decoded;
     for (unsigned i = 0; i < sizeof(wire); ++i)
     {

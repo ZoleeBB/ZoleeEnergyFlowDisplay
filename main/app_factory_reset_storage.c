@@ -61,7 +61,10 @@ static esp_err_t erase_sd(const char *root)
         "config.json.webtmp", "config.json.webbak", "config.json.rscheck",
         "loxone.json.tmp", "loxone.json.bak", "loxone-home.json.tmp", "loxone-home.json.bak",
         "templates/order.tmp", "templates/order.bak", "templates/selection.tmp", "templates/selection.bak",
-        "logs/events.log", "logs/events-prev.log"
+        "logs/events.log", "logs/events-prev.log",
+        "waste-0.json", "waste-1.json", "waste-0.json.bak", "waste-1.json.bak", "waste-stage.tmp",
+        "waste-0.meta", "waste-1.meta", "waste-0.meta.tmp", "waste-1.meta.tmp", "waste-0.meta.bak", "waste-1.meta.bak",
+        "waste-0.cache", "waste-1.cache", "waste-0.cache.tmp", "waste-1.cache.tmp", "waste-0.cache.bak", "waste-1.cache.bak"
     };
     esp_err_t err = check_sd(root);
     if (err != ESP_OK) return err;

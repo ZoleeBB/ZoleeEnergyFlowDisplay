@@ -821,6 +821,45 @@ static void template_status_front(void)
         lv_obj_move_foreground(node->obj);
     }
 }
+#ifndef APP_TEMPLATE_DESKTOP
+/* A közös ikonréteg a régi SD-csomagokban is működik. Az új témák megadhatnak
+ * saját pozíciót és egyenként tetszőleges PNG-t. */
+static void template_waste_bind(bool night)
+{
+    int x=32,y=60;
+    const char *id=template_view.id;
+    const char *subtitle=NULL;
+    if(!strcmp(id,"01-live-home")) {x=32;y=53;}
+    else if(!strcmp(id,"09-solar-journey")) {x=31;y=62;subtitle="Tiszta energia. Zöldebb holnap.";}
+    else if(!strcmp(id,"10-battery-diagnostics")) {x=32;y=61;subtitle="Mért energia · SOC · kapacitásbecslés";}
+    else if(!strcmp(id,"11-electric-car")) {x=40;y=70;}
+    else if(!strcmp(id,"06-energy-orbit")) {x=40;y=41;subtitle="Energy Flow Monitor";}
+    else if(!strcmp(id,"05-calm-home")) {x=44;y=64;subtitle="Energy Flow Monitor";}
+    else if(!strcmp(id,"02-energy-paths")||!strcmp(id,"03-instruments")||
+            !strcmp(id,"04-daily-balance")||!strcmp(id,"07-energy-ledger")||
+            !strcmp(id,"08-statistics")) {x=32;y=58;subtitle="Energy Flow Monitor";}
+    const cJSON *scene=cJSON_GetObjectItem(template_view.document,night?"dark":"light");
+    const cJSON *waste=cJSON_GetObjectItemCaseSensitive(scene,"waste_calendar");
+    if(waste){x=tn(waste,"x",x);y=tn(waste,"y",y);subtitle=ts(waste,"replace_label");}
+    lv_obj_t *replace=NULL;
+    if(subtitle&&*subtitle)
+        for(unsigned i=0;i<template_node_count;i++)
+            if(!strcmp(ts(template_nodes[i].spec,"type"),"label") &&
+               !strcmp(ts(template_nodes[i].spec,"text"),subtitle)){
+                replace=template_nodes[i].obj;break;
+            }
+    const char *keys[]={"truck","inactive","mixed","recycling","green","tree"};
+    const unsigned widths[]={56,36,32,32,32,32}, heights[]={36,24,36,36,36,36};
+    const cJSON *icons=cJSON_GetObjectItemCaseSensitive(waste,"icons");
+    const lv_image_dsc_t *overrides[APP_WASTE_UI_ICONS]={0};
+    for(unsigned i=0;i<APP_WASTE_UI_ICONS;i++){
+        const char *file=ts(icons,keys[i]);
+        if(file&&*file)overrides[i]=template_find_image(file,widths[i],heights[i]);
+    }
+    app_waste_ui_bind(s_dash,s_screen,x,y,night,!strcmp(s_cfg.project.language,"hu"),overrides,replace);
+}
+#endif
+
 static void template_build(bool night){
     int64_t build_started=esp_timer_get_time();
     clear();template_flow_release_paths();template_node_count=0;template_chart_time=0;

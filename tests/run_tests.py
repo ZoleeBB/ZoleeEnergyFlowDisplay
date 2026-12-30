@@ -36,6 +36,15 @@ with tempfile.TemporaryDirectory(prefix='waste-calendar-') as directory:
         subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
                         '-Werror=frame-larger-than=1024', '-Imain', '-c', 'main/' + module,
                         '-o', str(Path(directory) / (module + '.o'))], cwd=ROOT, check=True)
+with tempfile.TemporaryDirectory(prefix='waste-display-') as directory:
+    binary = str(Path(directory) / 'test')
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra', '-Werror',
+                    '-fsanitize=undefined', '-fno-sanitize-recover=all', '-Itests/stubs', '-Imain',
+                    '-DportMUX_TYPE=int', '-DportMUX_INITIALIZER_UNLOCKED=0',
+                    '-DportENTER_CRITICAL(x)=((void)(x))', '-DportEXIT_CRITICAL(x)=((void)(x))',
+                    'tests/test_waste_display.c', 'main/app_waste_display.c', 'main/app_waste_calendar.c',
+                    'main/app_config.c', '-l:libcjson.so.1', '-lm', '-o', binary], cwd=ROOT, check=True)
+    subprocess.run([binary], check=True, timeout=20)
 with tempfile.TemporaryDirectory(prefix='energy-flow-disabled-') as directory:
     binary = str(Path(directory) / 'test')
     subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra', '-Werror',

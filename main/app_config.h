@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "app_waste_calendar.h"
 
 /* Szöveges konfigurációs mezők maximális méretei. */
 #define APP_PROJECT_TITLE_MAX 64
@@ -147,6 +148,17 @@ typedef struct
     bool auto_update; /* Stabil GitHub-release ellenőrzése helyi napváltáskor. */
 } app_ota_config_t;
 
+typedef struct
+{
+    bool enabled;
+    bool show_master;
+    uint16_t cutoff_minute;
+    char provider[32];
+    char town[APP_WASTE_MAX_NAME];
+    char street[APP_WASTE_MAX_NAME];
+    char district[APP_WASTE_MAX_NAME];
+} app_waste_config_t;
+
 /* A teljes, induláskor betöltött alkalmazáskonfiguráció. */
 typedef struct
 {
@@ -164,6 +176,7 @@ typedef struct
     app_statistics_config_t statistics;
     app_energy_config_t energy;
     app_ota_config_t ota;
+    app_waste_config_t waste;
 } app_config_t;
 
 /* Beépített alapértékek betöltése. */

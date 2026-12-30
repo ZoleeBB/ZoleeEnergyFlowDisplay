@@ -62,6 +62,10 @@ static cJSON *settings_json(const app_config_t *v)
     NUM(energy,"feed_in_price",v->energy.feed_in_price);
     NUM(energy,"co2_factor_kg_per_kwh",v->energy.co2_factor_kg_per_kwh);
     NUM(energy,"tree_absorption_kg_per_year",v->energy.tree_absorption_kg_per_year);
+    OBJ(waste);
+    NUM(waste,"enabled",v->waste.enabled?1:0);NUM(waste,"show_master",v->waste.show_master?1:0);
+    NUM(waste,"cutoff_minute",v->waste.cutoff_minute);STR(waste,"provider",v->waste.provider);
+    STR(waste,"town",v->waste.town);STR(waste,"street",v->waste.street);STR(waste,"district",v->waste.district);
     OBJ(ota);
     NUM(ota,"auto_update",v->ota.auto_update?1:0);
     STR(ota,"username",v->ota.username);REQUIRE(cJSON_AddNullToObject(ota,"password"));

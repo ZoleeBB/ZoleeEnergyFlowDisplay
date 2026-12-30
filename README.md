@@ -37,6 +37,7 @@ A [Nap pálya és holdjárás](docs/solar-journey-acceptance.md) témában a Nap
 - **Modern Audioserver:** borítókép és zenecím, Play/Pause, külön hangerőablak, részletes előző/következő vezérlés és lapozható kedvencek. A lejátszó megjelenése és az Otthon-ikonok a frissíthető SD-csomagból töltődnek be. [Audio beállítása és használata](docs/audio-controller.md).
 - **Kaputelefon:** élőkép, kétirányú hang, kapunyitás és csengőhangok, Master és 4B Slave támogatással. [Útmutató](docs/intercom.md).
 - **Energiafunkciók:** [akkudiagnosztika](docs/battery-diagnostics.md), [elektromos autó](docs/electric-car.md) és [helyi energiaasszisztens](docs/energy-assistant.md).
+- **Hulladéknaptár:** közvetlen VERTIKAL-adatforrás, szállítás előtti jelzés, 30 napos részletek, offline naptár, kijelzőnkénti kapcsoló. [Beállítás és témaszerkesztés](docs/development/waste-collection-calendar.md).
 - **Megjelenítés:** világos/sötét témák, saját sablonok és [Loxone Otthon kaputelefon-kijelzőként](docs/energy-flow-disable.md).
 - **Karbantartás:** webes beállítások, mentés, OTA és diagnosztika. A 10,1 hüvelykes kijelző a saját webes kezdőlapjáról gyári állapotba állítható. [Gyári visszaállítás](docs/backup.md#gyári-visszaállítás) · [Karbantartási útmutatók](docs/maintenance/README.md).
 

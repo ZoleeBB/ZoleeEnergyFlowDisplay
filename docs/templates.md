@@ -472,3 +472,10 @@ v2 csomag előtt a firmware-t kell frissíteni.
 A `11-electric-car` csomag csak közvetlen Loxone módban aktiválható.
 Töltő beállítása nélkül is választható; ilyenkor az autós felirat és energiaút
 rejtett. [Beállítások és autótöltés](electric-car.md).
+
+## Hulladéknaptár-ikonok felülírása
+
+A központi firmware-ikonok minden témán alapértelmezettek. Saját témacsomagban
+a jelenet `waste_calendar` objektumában külön megadható a sor helye, az
+opcionálisan lecserélt felirat és ikontípusonként az egyedi PNG. A pontos
+mezők és méretkorlátok a [Hulladéknaptár leírásban](development/waste-collection-calendar.md#megjelenítőréteg-és-saját-témák) találhatók.

@@ -62,7 +62,7 @@ static uint32_t store_crc(const uint8_t *data, size_t size)
 static bool store_encode_version(const app_slave_presence_table_t *table,
                                  uint8_t *out, uint8_t version)
 {
-    if (!table || !out || version < 1 || version > 3)
+    if (!table || !out || version < 1 || version > 4)
         return false;
     size_t stride = version == 1 ? PRESENCE_STORE_LEGACY_ENTRY_SIZE : PRESENCE_STORE_ENTRY_SIZE;
     size_t size = 8 + APP_SLAVE_PRESENCE_MAX_PEERS * stride;
@@ -78,7 +78,8 @@ static bool store_encode_version(const app_slave_presence_table_t *table,
             continue;
         if (!peer->revision || !app_slave_identity_valid(&peer->identity) ||
             !app_slave_presence_profile_valid(&peer->profile) ||
-            (version < 3 && peer->profile.blank_at_day))
+            (version < 3 && peer->profile.blank_at_day) ||
+            (version < 4 && peer->profile.waste_hidden))
             return false;
         for (unsigned j = 0; j < i; ++j)
             if (table->peers[j].used &&
@@ -95,7 +96,8 @@ static bool store_encode_version(const app_slave_presence_table_t *table,
         /* A v1-es bájtok eltolása nem változhat: migrációkor is olvashatók. */
         entry[129] = (uint8_t)((peer->profile.blank_at_night ? 1 : 0) |
                                ((peer->profile.rotation_degrees / 90u) << 1) |
-                               (version >= 3 && peer->profile.blank_at_day ? 8 : 0));
+                               (version >= 3 && peer->profile.blank_at_day ? 8 : 0) |
+                               (version >= 4 && peer->profile.waste_hidden ? 16 : 0));
         store_write_u32(entry + 130, peer->revision);
         if (version >= 2)
         {
@@ -110,14 +112,14 @@ static bool store_encode_version(const app_slave_presence_table_t *table,
 static bool store_encode(const app_slave_presence_table_t *table,
                          uint8_t out[PRESENCE_STORE_SIZE])
 {
-    return store_encode_version(table, out, 3);
+    return store_encode_version(table, out, 4);
 }
 
 static bool store_decode(const uint8_t *data, size_t size, app_slave_presence_table_t *out)
 {
     if (!data || !out ||
         !((size == PRESENCE_STORE_LEGACY_SIZE && data[2] == 1) ||
-          (size == PRESENCE_STORE_SIZE && (data[2] == 2 || data[2] == 3))) ||
+          (size == PRESENCE_STORE_SIZE && (data[2] == 2 || data[2] == 3 || data[2] == 4))) ||
         data[0] != 'Z' || data[1] != 'S' || data[3] != APP_SLAVE_PRESENCE_MAX_PEERS ||
         store_u32(data + size - 4) != store_crc(data, size - 4))
         return false;
@@ -128,7 +130,7 @@ static bool store_decode(const uint8_t *data, size_t size, app_slave_presence_ta
         const uint8_t *entry = data + 4 + i * stride;
         if (!entry[0])
             continue;
-        if (entry[0] != 1 || entry[129] > (data[2] >= 3 ? 15 : 7))
+        if (entry[0] != 1 || entry[129] > (data[2] >= 4 ? 31 : data[2] >= 3 ? 15 : 7))
             return false;
         app_slave_presence_peer_t *peer = &table.peers[i];
         peer->used = true;
@@ -139,6 +141,7 @@ static bool store_decode(const uint8_t *data, size_t size, app_slave_presence_ta
         peer->profile.timeout_seconds = store_u32(entry + 125);
         peer->profile.blank_at_night = (entry[129] & 1) != 0;
         peer->profile.blank_at_day = (entry[129] & 8) != 0;
+        peer->profile.waste_hidden = (entry[129] & 16) != 0;
         peer->profile.rotation_degrees = (uint16_t)(((entry[129] >> 1) & 3u) * 90u);
         peer->revision = store_u32(entry + 130);
         if (data[2] >= 2)
@@ -313,6 +316,15 @@ bool app_slave_presence_service_brightness(const app_slave_identity_t *identity,
     }
     xSemaphoreGive(s_presence_mutex);
     return index >= 0;
+}
+
+bool app_slave_presence_service_waste_visible(const app_slave_identity_t *identity)
+{
+    if (!app_slave_identity_valid(identity) || !service_lock(true)) return false;
+    int index = app_slave_presence_find(&s_presence_state.table, identity);
+    bool visible = index >= 0 && !s_presence_state.table.peers[index].profile.waste_hidden;
+    xSemaphoreGive(s_presence_mutex);
+    return visible;
 }
 
 bool app_slave_presence_service_update(const app_slave_identity_t *identity,

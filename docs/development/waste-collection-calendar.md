@@ -1,83 +1,139 @@
-# Hulladéknaptár – fejlesztési terv és műszaki alapok / Waste collection calendar
+# Hulladéknaptár / Waste collection calendar
 
-**Fejlesztés alatt / Work in progress.** Az első lépés a szolgáltatói JSON-fájl
-feldolgozása, a helyi naptári modell és a tárolási/időzítési segédek. Ebben a lépésben a készülék még nem
-indít letöltést, a beállítások és a kijelző felülete még nem változnak.
+A funkció a Master kijelző saját internetkapcsolatával működik, Home Assistant
+és egyéb közvetítő nélkül. Alapértelmezetten ki van kapcsolva. A 10,1″-es és a
+4B Slave hitelesített Bluetooth-kapcsolaton kapja a Master naptáradatait.
 
-## Adatforrás
+## Beállítás és használat
+
+1. A Master helyi webfelületén nyisd meg a **Hulladéknaptár** (`/waste`) fület.
+2. Válaszd a VERTIKAL szolgáltatót, és a **Naptár frissítése** gombbal
+   töltsd le a helylistát. Ehhez internet és működő SD-kártya szükséges.
+3. Válaszd ki a települést, az utcát és – ha ugyanaz az utca több körzethez
+   tartozik – a körzetet. Településszintű naptár esetén nincs utca.
+4. Kapcsold be a funkciót, állítsd be a szállítás napjának határidejét
+   (alapesetben **08:00**) és a Master megjelenítését, majd mentsd.
+   A központi beállítás módosítása a meglévő mentési/újraindítási szabályt követi.
+5. Ugyanezen a fülön a párosított Slave-ek külön kapcsolhatók. Ez a Master
+   tartós Slave-profiljában tárolódik; az eszközök alapértelmezésben láthatják
+   a hulladéknaptárat, ha a központi funkció engedélyezett.
+
+A fejléc alatti statikus sorban a kukásautó és az érintett hulladéktípusok
+a szállítást megelőző napon jelennek meg, és a szállítás napján a beállított
+időpontig láthatók. Ha a következő napra is van szállítás, annak típusai
+továbbra is láthatók. A többi napon csak kisebb, 35%-os átlátszóságú
+kukásautó jelenik meg. Borostyánszínű pont jelzi a hiányos vagy elavult adatot.
+
+Az ikon érintése megnyitja a Nap/Hold ablakkal azonos elvű, görgethető
+részleteket: helyszín, utolsó ellenőrzés, hulladéktípusonként a következő
+ismert szállítás, valamint a mai naptól számított 30 nap ismert eseményei.
+A hiányos adatok nem számítanak üres napnak. Az ablak X-szel vagy a
+háttér érintésével bezárható; 30 másodperc tétlenség után automatikusan zár.
+
+## Adatforrás, frissítés és hibakezelés
 
 A [tamasmarton/ha-hulladeknaptar](https://github.com/tamasmarton/ha-hulladeknaptar)
 (MIT) projekt dokumentálja a VERTIKAL Group által közzétett formátumot:
 
 `https://ugyfelszolgalat-vertikalgroup.hu/media/hulladeknaptar/data-{year}.json`
 
-A firmware önálló, Home Assistant nélküli C-olvasót használ. A szolgáltató
-naptáradatait nem másoljuk a repóba. A fájl `towns` mezője településeket,
-egyszerű körzethivatkozásokat vagy utca→körzetlistát tartalmaz; a `sch`
-mezőben a négy típus `v`, `s`, `z`, `f` jelöléseihez MMDD napok tartoznak.
-A kiválasztott hely szöveges azonosítóit kell tárolni (nem az évenként változó
-körzetindexet). Azonos utcán belüli több körzetnél explicit választás kell.
+A firmware saját C-olvasót használ. A szolgáltató adatait nem másoljuk a
+repóba; ezek a szolgáltató által közzétett címről származnak. A fájl `towns`
+mezője településeket, egyszerű körzethivatkozásokat vagy utca→körzetlistát,
+a `sch` mező a négy típus `v`, `s`, `z`, `f` MMDD napjait tartalmazza.
+Az évenként változó körzetindex helyett a hely szöveges neve mentődik.
 
-- `app_waste_provider.h`: bővíthető szolgáltatói interfész, kis blokkos olvasó.
-- `app_waste_vertikal.c`: a fájl feldolgozása 1 KiB-os heap olvasópufferrel,
-  teljes JSON-fa nélkül; 1 MiB állományméret-, 16-os mélység- és 16-os
-  címhez tartozó körzetkorlát. A normál mezősorrendnél egy átmenet, megváltozott
-  sorrendnél legfeljebb két átmenet. Az olvasó kifejezetten megkülönbözteti
-  a hiányzó helyet, a többértelmű körzetet, az érvénytelen fájlt és az I/O-hibát.
-- A szolgáltatói interfész `locations` callbackje települést, utcát és
-  a többértelmű utca körzeteit sorolja fel folyamatosan, teljes lista
-  heap-foglalása nélkül. A megszakítás megkülönböztetett eredmény.
-- `app_waste_cache.c`: verziózott, CRC32-ellenőrzött, a szolgáltatóhoz és
-  a pontos helyhez kötött egyéves fájlformátum (legfeljebb 1002 bájt); az
-  azonos címet ellenőrző olvasó hiba esetén nem írja felül a korábbi adatot.
-  03:00-s napi ütemezés, 3 órás retry, 7 napos elavulás; a runtime az SD
-  atomi cseréjét és a tényleges hálózati munkát később valósítja meg.
-- `app_waste_calendar.c`: évenként 368 bájtos, napokra indexelt négybites maszkok;
-  két év tárolása esetén 736 bájt. A 30 napos lista az aktuális nappal kezdődik,
-  a típusonkénti következő naptól függetlenül. A jelzés a holnapi típusok és a
-  határidő előtt a mai típusok uniója. A hiányzó év külön lefedettségi állapot.
-- `tests/test_waste_calendar.c`: szintetikus tesztadatok; UTC-idő és DST helyett
-  a helyi naptári nap és perc bemenet, ékezetes címek, több körzet, szökőév,
-  határidő, évváltás, hibás és csonka fájl, I/O-hiba. Hiba esetén a kimenet
-  nem változik. Opcionálisan összevethető egy frissen letöltött élő fájllal.
+- HTTPS, hitelesítési lánc ellenőrzése, feltételes GET (ETag/Last-Modified)
+  és 1 MiB felső mérethatár. Az OTA meglévő háttérworkerét használja.
+- Induláskor cache-beolvasás és ellenőrzés; utána napi 03:00-kor,
+  sikertelenség esetén háromóránként újrapróbálkozás. Decemberben a következő
+  év letöltését is megkísérli; a még nem publikált következő év 404-es
+  válasza nem töröl mentett adatot. A szolgáltató publikációjától függ a
+  naptári lefedettség.
+- A letöltés SD staging fájlba, 2 KiB-os I/O-blokkokban történik. A parser
+  1 KiB-os olvasópufferrel dolgozik, teljes JSON-fa nélkül; mélységkorlát 16,
+  egy helyhez tartozó körzetkorlát 16. OTA/sablonfrissítés elsőbbséget kap.
+- Az SD-n két év, évparitás szerint: `waste-0/1.json`, `waste-0/1.meta`,
+  `waste-0/1.cache`. A kivonat verziózott és CRC32-ellenőrzött,
+  a szolgáltatóhoz és pontos címhez kötött (legfeljebb 1002 bájt/év).
+  A fájlcsere staging/backup megoldással történik.
+- Internetkimaradáskor a korábban ellenőrzött naptár érvényes; 7 nap után
+  figyelmeztetés jelenik meg. Ha nincs ismert naptár, a kijelző ezt jelzi,
+  nem talál ki szállítási napokat.
+- A központi `waste` konfiguráció a `config.json` részeként menthető; a
+  szolgáltatói naptár/cache nem része a konfigurációs mentésnek.
+  A Slave láthatósága a meglévő, NVS-ben tárolt párosított profil része.
+  Gyári visszaállításkor a hulladékfájlok is törlődnek.
 
-## Következő integrációs lépések (még nem kész funkciók)
+## Megjelenítőréteg és saját témák
 
-- Master webes Hulladéknaptár fül: szolgáltató → település → utca → szükség
-  esetén körzet; kapcsoló, master megjelenítés és helyi határidő (08:00).
-- A letöltés ritkán, 03:00-kor induljon, 3 órás hiba utáni újrapróbálással,
-  decembertől a következő évre is. HTTPS ellenőrzés, feltételes GET,
-  rövid ideig élő háttérfeladat, firmware-/sablonfrissítés elsőbbsége.
-  A forrást először staging fájlba kell olvasni; a címet és évet ellenőrző
-  kivonat csak sikeres lezárás után cserélje le a korábbi érvényes naptárat.
-  A forrásfájl ne maradjon a RAM-ban. Hét nap sikertelen frissítés után
-  figyelmeztetés, de továbbra is az érvényes cache alapján jelezzen.
-- Konfiguráció a mentésben; a naptár ne legyen a biztonsági mentés része.
-  Alaphelyzetbe állításkor törlendő. Eltérő címhez tartozó cache soha ne jelenjen meg.
-- Mindkét slave megvalósítás: kijelzőnkénti kapcsoló, a Master által előállított
-  kompakt adatok verziózott BLE-átadása, hiányos átadás elvetése; nincs önálló
-  internetes lekérés. A 10,1-es Master és slave, valamint 4B felület ellenőrzendő.
-- Közös piktogramok: natív kijelzőméretű, előre dekódolt **RGB565A8** (2 bájt
-  RGB565 színsík és 1 bájt alfa pixelenként, LVGL elrendezés). Nem kell PNG-t
-  futásidőben kibontani. Csak az elfogadott és méretezett ikonok kerülnek a repóba,
-  az eredeti látványterv nem. A kompakt és az aktív kukásautó natív méreteit
-  külön kell előállítani; a végleges méretet a két hardver és a témafejléc
-  tényleges elrendezésével egyeztetni. Eszközön mért teljesítmény még nincs.
-- Témafelülírás: öt opcionális, egyedileg kiválasztható képfájl a témán belül,
-  a központi alapértelmezés maradjon a hiányzó felülírás esetén. A meglévő
-  `app_template_raw` RGB565A8 segédfájl-készítést kell használni a képek
-  telepítéskori ellenőrzéséhez és előre skálázásához; ne legyen új PNG dekóder.
-  Ellenőrizni kell a 32 asset/raw kapacitást, mindkét témamegjelenítést,
-  a beépített Rendszer témát és a témaszerkesztő előnézetét.
-- Közös fejléc alatti statikus jelvény, inaktív állapot, hiányos naptár jelzése,
-  Hold-ablak mintájára részletek, ezzel azonos viselkedés az összes témán.
+A központi, jóváhagyott öt piktogram a firmware-ben egyszer szerepel:
+aktív kukásautó 56×36, inaktív változat 36×24, négy hulladéktípus 32×36 pixel.
+A hat natív LVGL RGB565A8 tömb együttes pixeladata **22 464 bájt**.
+Az eredeti nagy látványterv nincs a repóban; az importáló
+`tools/prepare_waste_icons.py` csak jóváhagyott RGBA-forrással futtatandó.
+A központi alapikonokhoz nincs PNG-dekódolás és SD-olvasás.
+
+Az összes gyári energiatémához és a beépített Rendszer témához van közös
+megjelenítőréteg. Egyes fejlécben a dekoratív alcím helyét veszi át a
+jelzés; kikapcsoláskor visszatér az alcím. Új egyéni témán az
+alaphelyzet x=32, y=60. A témacsomag szerkesztésekor a `template.json`
+`light` és/vagy `dark` jelenetében opcionális:
+
+```json
+"waste_calendar": {
+  "x": 32,
+  "y": 60,
+  "replace_label": "Energy Flow Monitor",
+  "icons": {
+    "truck": "my-truck.png",
+    "recycling": "my-yellow-bin.png"
+  }
+}
+```
+
+A `replace_label` opcionális, pontos szövegegyezéssel a dekoratív feliratot
+cseréli le. Ikonkulcsok: `truck`, `inactive`, `mixed`, `recycling`,
+`green`, `tree`. Bármelyik kihagyható: a központi alapértelmezés marad;
+ha csak a kukásautót cserélik, annak kicsinyített változata lesz inaktív.
+A fájlok a téma ZIP-jében legyenek. A meglévő 32 képes/nyers változatos
+korlát továbbra is érvényes; az ikonokhoz a meglévő nyers RGB565A8
+segédfájl-kezelés készíti elő a használt méretet, ha van kapacitás.
+A webes sablonkezelő ellenőrzi a manifestet és a hivatkozott fájlokat.
+A Rendszer és a 4B saját UI-ja a központi képeket használja.
+
+## Műszaki modulok és ellenőrzés
+
+- `app_waste_provider.h`, `app_waste_vertikal.c`: bővíthető szolgáltatói
+  interfész, streamelt lista és hely szerinti kivonat.
+- `app_waste_calendar.c`: két, évenként 368 bájtos napi maszkból
+  kiszámított állapot, DST-független helyi naptári napokkal.
+- `app_waste_cache.c`, `app_waste_runtime.c`: cache, frissítési ütemezés,
+  a tényleges hálózati és SD-műveletek.
+- `app_waste_display.c`: 392 bájtos verziózott/CRC-s hitelesített GATT
+  állapot, csak a kiválasztott hely és a tömör megjelenítési adatok.
+  A Slave 30 s-onként ellenőrzi; nincs szolgáltatói internetkapcsolata.
+  Kapcsolatvesztéskor a pillanatkép törlődik; a Master offline cache-e ettől
+  függetlenül megmarad. A 4B kaputelefon és többi BLE-kérés elsőbbsége megmarad.
+- `app_waste_ui.c`, `app_waste_assets.c`: közös statikus megjelenítés,
+  csak bekapcsolt funkciónál aktív widgetek; részletes ablak csak érintésre.
+- `app_waste_web.inc`, `assets/web/waste.js`: hitelesített webes
+  konfiguráció, helylista streamelése és Slave-profil revízióellenőrzése.
+- A szolgáltatói olvasót 2027-es élő fájllal is ellenőriztük (20 település,
+  1945 hely-kombináció); 2026. december 30-i vizsgálatkor a 2026-os URL
+  404-et, a 2027-es érvényes adatot adott. Ez szolgáltatói állapot, nem
+  feltételezhető állandónak.
+- Natív tesztek: cutoff, több hulladéktípus, leap/évhatár, cím és körzet,
+  csonka fájl, CRC, hiba utáni cache, BLE keret és Slave-profilmigráció.
+  Az ESP-IDF firmware-fordítás, tényleges HTTPS/SD és az összes kijelző
+  vizuális/hardveres próbája külön ellenőrzendő a PR-ban.
 
 ## English summary
 
-The provider-independent local-date model and streaming VERTIKAL parser are
-implemented first. The parser does not require Home Assistant, a full JSON
-DOM or country-wide in-memory schedules. Only the two selected yearly masks
-are retained for the eventual display. Tests cover year boundaries, cutoff,
-combined types, invalid input and address ambiguity. Networking, SD cache file I/O,
-web settings, theme overrides, final native-size icons and BLE/display
-integration remain to be implemented; this is not yet a user-visible feature.
+The Master fetches the provider calendar directly over HTTPS, stores a
+bounded verified SD cache, and publishes a compact authenticated GATT
+snapshot to Slaves. Each display has an independent visibility setting.
+A common static icon row and touch popup show tomorrow's collections and
+today's until the configured cutoff. Custom template manifests may
+override placement and individual icons. No Home Assistant installation
+or source calendar data in the repository is required.

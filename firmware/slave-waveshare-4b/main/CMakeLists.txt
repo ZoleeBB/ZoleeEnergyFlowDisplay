@@ -4,7 +4,7 @@ set(shared_sources
     app_intercom.c app_intercom_stream.c app_intercom_audio.c app_intercom_audio_protocol.c
     app_intercom_control.c app_intercom_arbiter.c app_intercom_i2s.c app_ringtone_wav.c
     app_ble_seed.c app_ble_protocol.c app_ble_profile.c app_ble_profile_model.c
-    app_ble_stats_protocol.c app_config.c app_boot_config.c app_events.c app_waste_calendar.c
+    app_ble_stats_protocol.c app_config.c app_boot_config.c app_events.c app_waste_calendar.c app_waste_assets.c app_waste_display.c app_waste_ui.c
     app_ingest.c app_payload.c app_state.c app_stats.c app_battery_diagnostics.c app_time.c app_wifi.c
     app_setup_ui.c app_setup_wifi.c app_ota.c app_ota_auto.c app_ota_release.c app_display.c app_slave_display.c
     app_slave_display_input.c app_slave_presence.c app_slave_presence_service.c)

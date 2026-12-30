@@ -18,11 +18,11 @@ prepare_support(check=CHECK)
 NAV = {
     'hu': (('home', '/', 'Kezdőlap'), ('settings', '/settings', 'Beállítások'),
            ('loxone', '/loxone', 'Loxone'), ('templates', '/templates', 'Sablonok'),
-           ('backup', '/backup', 'Mentés'), ('update', '/update', 'Frissítés'),
+           ('waste', '/waste', 'Hulladéknaptár'), ('backup', '/backup', 'Mentés'), ('update', '/update', 'Frissítés'),
            ('diagnostics', '/diagnostics', 'Diagnosztika')),
     'en': (('home', '/', 'Home'), ('settings', '/settings', 'Settings'),
            ('loxone', '/loxone', 'Loxone'), ('templates', '/templates', 'Templates'),
-           ('backup', '/backup', 'Backup'), ('update', '/update', 'Update'),
+           ('waste', '/waste', 'Waste calendar'), ('backup', '/backup', 'Backup'), ('update', '/update', 'Update'),
            ('diagnostics', '/diagnostics', 'Diagnostics')),
 }
 
@@ -88,6 +88,8 @@ embed('settings.html', 'settings.js', '/*SETTINGS_JS*/',
       'app_settings_page', 'app_settings_page.h')
 embed('backup.html', 'backup.js', '/*BACKUP_JS*/',
       'app_backup_page', 'app_backup_page.h')
+
+embed('waste.html', 'waste.js', '/*WASTE_JS*/', 'app_waste_page', 'app_waste_page.h')
 
 # A C-ben összeállított oldalak (kezdőlap, frissítés, diagnosztika) makrókat kapnak.
 style_header = '\n'.join([

@@ -1,0 +1,38 @@
+#include "app_waste_display.h"
+#include "app_config.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    app_waste_display_t display={.enabled=true,.visible=false,.stale=true,.last_sync=1798502400};
+    app_waste_year_t a={.year=2026},b={.year=2027};
+    assert(app_waste_year_add(&a,1231,APP_WASTE_MIXED));
+    assert(app_waste_year_add(&b,101,APP_WASTE_RECYCLING|APP_WASTE_GREEN));
+    assert(app_waste_year_add(&b,129,APP_WASTE_TREE));
+    assert(app_waste_summarize(&a,&b,20261231,479,480,&display.summary));
+    app_waste_display_name(display.town,"Gödöllő");
+    app_waste_display_name(display.street,"Árvíztűrő tükörfúrógép");
+    app_waste_display_name(display.district,"Körzet 1");
+    uint8_t bytes[APP_WASTE_WIRE_SIZE];
+    assert(app_waste_wire_encode(&display,bytes));
+    app_waste_display_t decoded;
+    assert(app_waste_wire_decode(bytes,sizeof bytes,&decoded));
+    assert(decoded.enabled&&!decoded.visible&&decoded.stale&&decoded.last_sync==display.last_sync);
+    assert(decoded.summary.active==7&&decoded.summary.count==3&&decoded.summary.events[2].date==20270129);
+    assert(!strcmp(decoded.town,display.town)&&!strcmp(decoded.street,display.street));
+    assert(decoded.summary.next[3]==20270129);
+    for(unsigned i=0;i<sizeof bytes;i++){
+        bytes[i]^=1;assert(!app_waste_wire_decode(bytes,sizeof bytes,&decoded));bytes[i]^=1;
+    }
+    assert(!app_waste_wire_decode(bytes,sizeof bytes-1,&decoded));
+    app_waste_display_publish(&display);app_waste_display_get(&decoded);
+    assert(decoded.summary.count==3);app_waste_display_clear();app_waste_display_get(&decoded);
+    assert(!decoded.enabled&&!decoded.summary.count);
+    char name[192];memset(name,'a',94);strcpy(name+94,"őü");
+    app_waste_display_name(decoded.town,name);assert(strlen(decoded.town)==94);
+    app_config_t cfg;
+    app_config_set_defaults(&cfg);assert(!cfg.waste.enabled&&cfg.waste.show_master&&cfg.waste.cutoff_minute==480);
+    puts("PASS: waste display wire CRC, 30-day rollover, UTF-8, atomic snapshot, defaults");
+}

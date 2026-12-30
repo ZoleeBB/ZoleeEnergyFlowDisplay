@@ -13,6 +13,7 @@ def _referenced_pngs(document):
     result = set()
     for variant in ('light', 'dark'):
         scene = document[variant]
+        result.update(scene.get('waste_calendar', {}).get('icons', {}).values())
         for element in scene['elements']:
             file = element.get('file')
             if file and file.endswith('.png'):

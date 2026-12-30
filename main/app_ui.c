@@ -460,6 +460,8 @@ static void home_controls_suspend(void)
 }
 
 #ifndef APP_TEMPLATE_DESKTOP
+#include "app_waste_ui.h"
+static lv_obj_t *waste_builtin_subtitle;
 static void moon_reset(void);
 static void moon_timeout(void);
 #endif
@@ -472,6 +474,8 @@ static void clear(void)
     lv_obj_clean(s_screen);
 #ifndef APP_TEMPLATE_DESKTOP
     moon_reset();
+    app_waste_ui_reset();
+    waste_builtin_subtitle=NULL;
 #endif
     s_pair_pad = s_pair_mask = s_pair_countdown = s_pair_window_label = NULL;
     memset(s_pair_digits, 0, sizeof(s_pair_digits));
@@ -907,12 +911,17 @@ static void build_dashboard(bool night)
     lv_obj_set_width(brand_detail, 224);
     lv_obj_set_style_text_align(brand_detail, LV_TEXT_ALIGN_CENTER, 0);
 
-    lbl(header,
+    lv_obj_t *subtitle = lbl(header,
         tr("Valós idejű energiaáramlás", "Real-time energy flow"),
         54,
         29,
         APP_FONT_12,
         night ? MUTED_DARK : MUTED_LIGHT);
+#ifndef APP_TEMPLATE_DESKTOP
+    waste_builtin_subtitle=subtitle;
+#else
+    (void)subtitle;
+#endif
 
     s_date = lbl(header, "", 663, 17, APP_FONT_16, night ? MUTED_DARK : MUTED_LIGHT);
 
@@ -2489,7 +2498,15 @@ static void render_runtime(app_runtime_state_t rt, app_energy_sample_t s, bool h
             else
                 build_dashboard(s.night_mode);
             s_last_night = s.night_mode;
+#ifndef APP_TEMPLATE_DESKTOP
+            if (template_is_active()) template_waste_bind(s.night_mode);
+            else app_waste_ui_bind(s_dash,s_screen,80,40,s.night_mode,
+                  !strcmp(s_cfg.project.language,"hu"),NULL,waste_builtin_subtitle);
+#endif
         }
+#ifndef APP_TEMPLATE_DESKTOP
+        app_waste_ui_update(true);
+#endif
         if (template_is_active())
             template_update(&s, &s_stats_snapshot);
         else
@@ -2779,6 +2796,7 @@ static void runtime(void *arg)
             if (bsp_display_lock(-1) == ESP_OK)
             {
 #ifndef APP_TEMPLATE_DESKTOP
+                app_waste_ui_close();
                 moon_close();
 #endif
                 intercom_render();

@@ -63,5 +63,14 @@
   },
   "http": {
     "data_timeout_seconds": 30
+  },
+  "waste": {
+    "enabled": 0,
+    "show_master": 1,
+    "cutoff_minute": 480,
+    "provider": "vertikal",
+    "town": "",
+    "street": "",
+    "district": ""
   }
 }

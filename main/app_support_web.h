@@ -29,7 +29,7 @@ static inline esp_err_t app_web_send_support(httpd_req_t *req, bool hu)
 }
 
 /* A menü a flashből, az aktív adatforrás linkjével kerül a válaszba. */
-static inline esp_err_t app_web_send_nav(httpd_req_t *req, const char *text, size_t len,
+static inline esp_err_t app_web_send_mode_nav(httpd_req_t *req, const char *text, size_t len,
                                           bool hu, app_data_mode_t mode)
 {
     static const char loxone[] = "<a href='/loxone' data-nav='loxone'>Loxone</a>";
@@ -45,6 +45,20 @@ static inline esp_err_t app_web_send_nav(httpd_req_t *req, const char *text, siz
     const char *tail = slot + sizeof(loxone) - 1;
     if (result == ESP_OK && tail < text + len)
         result = httpd_resp_send_chunk(req, tail, (text + len) - tail);
+    return result;
+}
+
+/* A helyi Slave konfigurációban nincs szolgáltató vagy helyválasztás. */
+static inline esp_err_t app_web_send_nav(httpd_req_t *req,const char *text,size_t len,bool hu,app_data_mode_t mode)
+{
+    if(mode!=APP_DATA_SLAVE)return app_web_send_mode_nav(req,text,len,hu,mode);
+    const char *slot=strstr(text,"<a href='/waste' data-nav='waste'>");
+    if(!slot || (size_t)(slot-text)>=len)return app_web_send_mode_nav(req,text,len,hu,mode);
+    const char *end=strstr(slot,"</a>");
+    if(!end || (size_t)(end+4-text)>len)return app_web_send_mode_nav(req,text,len,hu,mode);
+    esp_err_t result=app_web_send_mode_nav(req,text,slot-text,hu,mode);
+    if(result==ESP_OK && end+4<text+len)
+        result=httpd_resp_send_chunk(req,end+4,text+len-(end+4));
     return result;
 }
 
