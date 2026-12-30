@@ -31,7 +31,7 @@ add_executable(zolee_slave_4b_simulator simulator.c "${board}/ui/slave_4b_ui.c"
     "${APP_ROOT}/main/fonts/app_font_34.c")
 target_include_directories(zolee_slave_4b_simulator PRIVATE "${board}/ui" "${APP_ROOT}/main"
     "${APP_ROOT}/tests/stubs")
-target_compile_definitions(zolee_slave_4b_simulator PRIVATE APP_WASTE_DESKTOP)
+target_compile_definitions(zolee_slave_4b_simulator PRIVATE APP_WASTE_DESKTOP APP_WASTE_COMPACT_ONLY=1)
 target_link_libraries(zolee_slave_4b_simulator PRIVATE lvgl)
 if(WIN32)
     target_link_libraries(zolee_slave_4b_simulator PRIVATE user32 gdi32)

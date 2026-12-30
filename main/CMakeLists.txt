@@ -147,7 +147,7 @@ idf_component_register(
         "app_web.c"
         "app_wifi.c"
     INCLUDE_DIRS "." "${CMAKE_CURRENT_BINARY_DIR}"
-    EMBED_FILES ${app_png_files}
+    EMBED_FILES ${app_png_files} "assets/raw/waste_popup.rgb565a8"
     REQUIRES
         app_update
         bt
@@ -171,6 +171,13 @@ idf_component_register(
 
 # Az ESP-IDF korai függőségvizsgálata az idf_component_register() hívásnál
 # visszatér. Fájlműveleteket csak a rendes konfigurálási fázisban végzünk.
+# A nagy popupgrafika natív mérete; hibás asset esetén a fordítás álljon le.
+set(waste_popup_raw "${CMAKE_CURRENT_LIST_DIR}/assets/raw/waste_popup.rgb565a8")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${waste_popup_raw}")
+file(SIZE "${waste_popup_raw}" waste_popup_size)
+if(NOT waste_popup_size EQUAL 217800)
+    message(FATAL_ERROR "Invalid native waste popup artwork size")
+endif()
 set(asset_sizes_header "${CMAKE_CURRENT_BINARY_DIR}/app_asset_sizes.h")
 file(WRITE "${asset_sizes_header}" "/* Generated from PNG file sizes. */\n#pragma once\n")
 foreach(png IN LISTS app_png_files)

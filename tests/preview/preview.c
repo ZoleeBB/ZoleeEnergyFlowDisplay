@@ -380,14 +380,54 @@ static void test_solar_battery_route(void){
 }
 
 /* A valódi LVGL objektumokon ellenőrzött Nap pálya finomítások. */
+static lv_obj_t *assert_waste_popup_layout(bool scroll_expected)
+{
+    lv_obj_update_layout(s_screen);
+    lv_obj_t *popup = lv_obj_get_child(s_screen, -1);
+    lv_obj_t *panel = lv_obj_get_child(popup, 0);
+    lv_obj_t *body = lv_obj_get_child(panel, -1);
+    lv_obj_t *art = NULL;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(body); ++i)
+    {
+        lv_obj_t *child = lv_obj_get_child(body, i);
+        if (lv_obj_check_type(child, &lv_image_class) &&
+            lv_image_get_src(child) == &app_waste_popup_art)
+            art = child;
+    }
+    assert(art);
+    assert(app_waste_popup_art.header.cf == LV_COLOR_FORMAT_RGB565A8);
+    assert(app_waste_popup_art.data_size == 217800);
+    assert(!lv_obj_has_flag(art, LV_OBJ_FLAG_CLICKABLE));
+    lv_area_t a, b;
+    lv_obj_get_coords(art, &a);
+    lv_obj_get_coords(body, &b);
+    assert(lv_area_get_width(&a) == 330 && lv_area_get_height(&a) == 220);
+    assert(a.x1 > b.x1 && a.x2 <= b.x2 - 12 && a.y1 >= b.y1);
+    assert(scroll_expected ? lv_obj_get_scroll_bottom(body) > 0 : a.y2 <= b.y2);
+    /* A címek, dátumok, típusikonok és a kép egyetlen pixelen sem fedik egymást. */
+    for (uint32_t i = 0; i < lv_obj_get_child_count(body); ++i)
+    {
+        lv_obj_t *child = lv_obj_get_child(body, i);
+        if (child == art) continue;
+        lv_area_t other;
+        lv_obj_get_coords(child, &other);
+        assert(a.x2 < other.x1 || a.x1 > other.x2 ||
+               a.y2 < other.y1 || a.y1 > other.y2);
+    }
+    return body;
+}
+
 static __attribute__((noinline)) void test_waste_overlay(void)
 {
     unsigned children=lv_obj_get_child_count(s_dash);
     unsigned screen_children=lv_obj_get_child_count(s_screen);
     app_waste_display_t waste={.enabled=true,.visible=true,.summary={.today=20261231,
-        .today_known=true,.tomorrow_known=true,.window_complete=true,
-        .active=APP_WASTE_ALL,.count=1,
-        .events={{20270101,APP_WASTE_ALL}}}};
+        .today_known=true,.tomorrow_known=true,.window_complete=false,
+        .active=APP_WASTE_ALL,.count=5,
+        .next={20270101,20270101,20270312,20270115},
+        .events={{20270101,APP_WASTE_MIXED|APP_WASTE_RECYCLING},
+                 {20270108,APP_WASTE_MIXED}, {20270115,APP_WASTE_RECYCLING|APP_WASTE_TREE},
+                 {20270118,APP_WASTE_MIXED}, {20270125,APP_WASTE_MIXED}}}};
     app_waste_display_name(waste.town,"Gödöllő");
     app_waste_display_publish(&waste);app_waste_ui_update(true);lv_obj_update_layout(s_dash);
     assert(lv_obj_get_child_count(s_dash)==children+1);
@@ -414,8 +454,60 @@ static __attribute__((noinline)) void test_waste_overlay(void)
     }
     lv_obj_send_event(row,LV_EVENT_CLICKED,NULL);
     assert(lv_obj_get_child_count(s_screen)==screen_children+1);
+    assert_waste_popup_layout(false);
+    if (getenv("ZOLEE_WASTE_PREVIEWS"))
+    {
+        char file[96];
+        snprintf(file, sizeof(file), "waste-popup-%s-%s", template_is_active() ? template_view.id : "builtin",
+                 s_last_night ? "dark" : "light");
+        save_frame(file);
+    }
+    invalidations = 0;
+    lv_display_add_event_cb(disp, count_invalidations, LV_EVENT_INVALIDATE_AREA, &invalidations);
+    app_waste_ui_update(true);
+    assert(invalidations == 0);
+    lv_display_remove_event_cb_with_user_data(disp, count_invalidations, &invalidations);
     app_waste_ui_close();
     assert(lv_obj_get_child_count(s_screen)==screen_children);
+    if (!template_is_active())
+    {
+        /* Szélső eset: maximális cím, lejárt cache, 30 nap mind a négy típussal. */
+        const char *long_name = "Hosszú településnév hosszú közterülettel és városrésszel, több sorban megjelenítve";
+        app_waste_display_name(waste.town, long_name);
+        app_waste_display_name(waste.street, long_name);
+        app_waste_display_name(waste.district, long_name);
+        waste.stale = true;
+        waste.summary.count = 30;
+        for (unsigned i = 0; i < 30; ++i)
+        {
+            waste.summary.events[i].date = 20270101 + i;
+            waste.summary.events[i].kinds = APP_WASTE_ALL;
+        }
+        app_waste_display_publish(&waste);
+        lv_obj_send_event(row, LV_EVENT_CLICKED, NULL);
+        lv_obj_t *body = assert_waste_popup_layout(true);
+        lv_obj_t *list = lv_obj_get_child(body, -1);
+        assert(strstr(lv_label_get_text(list), "2027.01.30."));
+        lv_obj_scroll_to_y(body, lv_obj_get_scroll_y(body) + lv_obj_get_scroll_bottom(body), LV_ANIM_OFF);
+        lv_obj_update_layout(s_screen);
+        lv_area_t list_area, body_area;
+        lv_obj_get_coords(list, &list_area);
+        lv_obj_get_coords(body, &body_area);
+        assert(list_area.y2 <= body_area.y2);
+        app_waste_ui_close();
+        assert(lv_obj_get_child_count(s_screen) == screen_children);
+        /* Üres naptárnál is létrejön a dekoráció. */
+        waste.summary.count = 0;
+        waste.stale = false;
+        app_waste_display_name(waste.town, "Gödöllő");
+        waste.street[0] = waste.district[0] = 0;
+        app_waste_display_publish(&waste);
+        lv_obj_send_event(row, LV_EVENT_CLICKED, NULL);
+        assert_waste_popup_layout(false);
+        app_waste_ui_close();
+        assert(lv_obj_get_child_count(s_screen) == screen_children);
+        puts("PASS: native waste popup artwork, no overlap, 30-day scrolling, empty calendar and idle redraw");
+    }
     waste.summary.active=0;app_waste_display_publish(&waste);app_waste_ui_update(true);
     assert(lv_image_get_src(lv_obj_get_child(row,0))==&app_waste_icon_inactive);
     if (getenv("ZOLEE_WASTE_PREVIEWS")) {
