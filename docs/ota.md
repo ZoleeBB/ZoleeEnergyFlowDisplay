@@ -36,7 +36,9 @@ végponton ellenőrzi a legújabb kiadást. Nincs külön szerver, token vagy UR
   HTTPS-t használ. HTTP-ra vagy idegen hostra nem követ átirányítást.
 - A letöltés közvetlenül az inaktív OTA-partícióra kerül, korlátozott pufferrel;
   ellenőrzi a méretet, a firmware projektnevét és verzióját, a teljes fájl SHA-256
-  ellenőrzőösszegét és az ESP-IDF image-validációját.
+  ellenőrzőösszegét és az ESP-IDF image-validációját. A flash törlése
+  szakaszos, a sorban érkező írásokhoz igazodik: nem egyszerre törlődik
+  a teljes firmware-terület.
 - SD-s eszközön az aktiválás előtt elmenti a statisztikát, de **SD-hiba nem
   akadályozza meg a frissítést**: a sikertelen mentés naplóba kerül, a már
   ellenőrzött firmware aktiválása és az újraindítás lefut. Hibás kártyára a
@@ -62,11 +64,17 @@ A művelet ideje alatt a kijelző statikus „Háttérfeladat miatt foglalt…�
 üzenetre vált: nincs témabetöltés, animáció és SD-olvasás, így a mag, az SD és
 a hálózat a letöltés rendelkezésére áll. A kaputelefon csengetése ilyenkor is
 elsőbbséget kap, és a művelet végén a megszokott nézet magától felépül.
+A 10,1″-es panel koherens részleges pufferkezelése mellett a kész fekete
+képkockát nem rajzoljuk újra ismételten a flash-írás alatt.
 
 A naplóban megjelenik az ellenőrzés, az új verzió letöltése, a siker vagy a hiba.
 Slave módban is használható, **de saját Wi-Fi és internet kell hozzá**; a master
 Wi-Fi-beállítását és auto-update kapcsolóját PIN-es párosítás után automatikusan
-átveszi. A Bluetooth-kapcsolat nem továbbít firmware-t. A sablonokat, az SD-konfigurációt,
+átveszi. A Master kézi „Automatikus frissítés most” kérését a párosított nagy és
+kis Slave is megkapja a hitelesített BLE jelenlétcsatornán, és saját
+firmware-ét ellenőrzi. Átmeneti foglaltság vagy Wi-Fi-hiány esetén az
+érvényes kérés legfeljebb 60 másodpercig várhat. A Bluetooth-kapcsolat
+nem továbbít firmware-t. A sablonokat, az SD-konfigurációt,
 a C6 firmware-t, a bootloadert és a partíciós táblát nem cseréli.
 Ez kizárólag az aktuális 10,1 colos ESP32-P4 firmware frissítési csatornája;
 eltérő hardverhez külön OTA-csatorna szükséges.

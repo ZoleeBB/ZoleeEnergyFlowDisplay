@@ -888,7 +888,7 @@ static void build_dashboard(bool night)
      */
     lv_obj_t *header = lv_obj_create(s_dash);
     lv_obj_set_pos(header, 20, 12);
-    lv_obj_set_size(header, 1240, 58);
+    lv_obj_set_size(header, 1240, 66);
     card_style(header, night);
     lv_obj_set_style_radius(header, 22, 0);
     lv_obj_set_style_pad_all(header, 6, 0);
@@ -903,19 +903,19 @@ static void build_dashboard(bool night)
     /* Beégetett programnév, a konfigurálható projektcímtől függetlenül. */
     lv_obj_t *brand = lv_obj_create(header);
     lv_obj_remove_style_all(brand);
-    lv_obj_set_size(brand, 224, 44);
+    lv_obj_set_size(brand, 224, 26);
     lv_obj_remove_flag(brand, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_align(brand, LV_ALIGN_LEFT_MID, 365, 0);
+    lv_obj_set_pos(brand, 365, 0);
     lv_obj_t *brand_name =
         lbl(brand, "Zolee", 0, 0, &app_font_brand_20, night ? 0xA9C5DC : 0x245878);
-    lv_obj_set_width(brand_name, 224);
+    lv_obj_set_width(brand_name, 70);
     lv_obj_set_style_text_align(brand_name, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_t *brand_detail =
-        lbl(brand, "Energy Folow Monitor", 0, 25, &app_font_brand_16, night ? 0xA9C5DC : 0x245878);
-    lv_obj_set_width(brand_detail, 224);
+        lbl(brand, "Energy Folow Monitor", 70, 5, APP_FONT_12, night ? 0xA9C5DC : 0x245878);
+    lv_obj_set_width(brand_detail, 154);
     lv_obj_set_style_text_align(brand_detail, LV_TEXT_ALIGN_CENTER, 0);
 
-    lv_obj_t *subtitle = lbl(header,
+    lbl(header,
         tr("Valós idejű energiaáramlás", "Real-time energy flow"),
         54,
         29,
@@ -1323,8 +1323,8 @@ static void build_dashboard(bool night)
     lv_obj_set_style_text_align(s_sd_warn, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_add_flag(s_sd_warn, LV_OBJ_FLAG_HIDDEN);
 
-    app_waste_ui_bind(s_dash,s_screen,80,40,night,
-                      !strcmp(s_cfg.project.language,"hu"),NULL,subtitle,NULL);
+    app_waste_ui_bind(s_dash, s_screen, 391, 40, night,
+                      !strcmp(s_cfg.project.language, "hu"), false, NULL, NULL, NULL);
     s_dash_created = true;
     s_view = VIEW_DASHBOARD;
     s_last_chart_update_us = 0;
@@ -2248,24 +2248,13 @@ static void loxone_screen(runtime_view_t view)
  * CPU, az SD és a hálózat a művelet rendelkezésére áll. Szándékosan nincs
  * rajta animáció vagy pörgő kör, hogy a rajzolás ne terhelje a magot.
  */
-/*
- * A panel három pufferrel, részleges frissítéssel dolgozik: egyetlen
- * kirajzolás után a másik két puffer még a korábbi képet tartja, és a
- * statikus oldal villogni látszik. Néhány körön át teljes érvénytelenítéssel
- * mindhárom puffer megkapja az új képet, utána már nincs rajzolás.
- */
-static unsigned s_busy_refreshes;
+/* A részleges CPU-adapter mindig a legutóbbi teljes képből indul.
+ * Egy kész fekete képkocka elég; a következő körökben nem indítunk
+ * újabb, PSRAM-ot terhelő teljes rajzolást az OTA flash-írásai mellett. */
 static void busy_screen(void)
 {
     if (s_view == VIEW_BUSY)
-    {
-        if (s_busy_refreshes < 4)
-        {
-            s_busy_refreshes++;
-            lv_obj_invalidate(s_screen);
-        }
         return;
-    }
     clear();
     screen_style(s_screen, true);
     lv_obj_set_style_bg_color(s_screen, c(0x000000), 0);
@@ -2282,7 +2271,9 @@ static void busy_screen(void)
     lv_obj_set_width(hint, W);
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     s_view = VIEW_BUSY;
-    s_busy_refreshes = 0;
+    /* A képernyő teljes cseréje még a kijelzőzár alatt fejeződik be. */
+    lv_obj_invalidate(s_screen);
+    lv_refr_now(lv_obj_get_display(s_screen));
 }
 
 static void energy_disabled_screen(void)
@@ -2812,6 +2803,8 @@ static void runtime(void *arg)
          * marad. A következő körben a szokásos nézet magától felépül.
          * A szimulátorban nincs OTA, ott a képernyőt közvetlenül teszteljük. */
 #ifndef APP_TEMPLATE_DESKTOP
+        if (s_cfg.data_recept_mode == APP_DATA_SLAVE)
+            app_ota_poll_remote_request();
         if (app_ota_operation_active())
         {
             if (bsp_display_lock(-1) == ESP_OK)

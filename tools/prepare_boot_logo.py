@@ -15,7 +15,7 @@ def main():
     alpha = image.getchannel('A').point(lambda value: value if value >= 4 else 0)
     image.putalpha(alpha)
     image = image.crop(alpha.getbbox())
-    image.thumbnail((176, 107), Image.Resampling.LANCZOS)
+    image.thumbnail((528, 321), Image.Resampling.LANCZOS)
     transparent = image.getchannel('A').point(lambda value: 255 if value < 3 else 0)
     image.paste((0, 0, 0, 0), mask=transparent)
     indexed = image.quantize(96, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)

@@ -220,8 +220,14 @@ kapcsolva az automatikus frissítés, és van Wi-Fi-kapcsolata.
 
 A Master webes **„frissítések keresése"** gombja mostantól a párosított
 Slave-eknek is szól: a kérés a meglévő, hitelesített jelenlétcsatornán megy át,
-és a Slave egyetlen ellenőrzést indít. Wi-Fi nélkül vagy futó művelet mellett az
-ellenőrzés kimarad, és ez a Slave rendszernaplójában is megjelenik.
+és a Slave egyetlen ellenőrzést indít. Wi-Fi nélkül vagy futó művelet
+mellett a kérés legfeljebb 60 másodpercig vár, majd elévül. A frissítés
+indítása és a letöltés eredménye a Slave rendszernaplójában is látható.
+
+Bekapcsolt hulladéknaptár esetén a fejléc alatt a kukásautó és az adott napi
+hulladéktípusok jelzése csak az aktív szállítási időablakban látható.
+A 4B-n nincs inaktív jelzés és az ikonokra kattintva nem nyílik információs
+ablak. A láthatóság kijelzőnként a Master webes beállításaiban választható.
 
 ## Szilíciumrevízió – a 4B panelek v1.x lapkával is érkeznek
 

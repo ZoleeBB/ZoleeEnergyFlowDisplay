@@ -51,6 +51,8 @@ bool app_slave_presence_service_state(app_slave_presence_state_t *out);
 /* A Master webes „frissítések keresése" gombja: a párosított Slave-ek is
  * ellenőrizzék a saját kiadásukat. Csak Masteren hat, rövid ablakra. */
 void app_slave_presence_service_request_ota(void);
+/* A profil nélküli HTTP/MQTT seed ugyanazt az OTA-szintet továbbítja. */
+bool app_slave_presence_service_ota_requested(void);
 /* A Slave oldalán egyszer fogyasztható kérés a Mastertől. */
 bool app_slave_presence_service_take_ota_request(void);
 /* A Slave oldalán a Mastertől kapott, hitelesített profil tájolása (0/90/180/270).

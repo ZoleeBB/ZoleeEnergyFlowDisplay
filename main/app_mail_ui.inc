@@ -51,7 +51,7 @@ static void mail_position(int *x, int *y)
         {"01-live-home", 826, 12},      {"02-energy-paths", 258, 22},
         {"03-instruments", 930, 22},    {"04-daily-balance", 930, 22},
         {"05-calm-home", 896, 34},      {"06-energy-orbit", 958, 13},
-        {"07-energy-ledger", 258, 22},  {"08-statistics", 258, 26},
+        {"07-energy-ledger", 258, 22},  {"08-statistics", 279, 26},
         {"09-solar-journey", 388, 20},  {"10-battery-diagnostics", 614, 28},
     };
     for (unsigned i = 0; i < sizeof(factory) / sizeof(factory[0]); ++i)

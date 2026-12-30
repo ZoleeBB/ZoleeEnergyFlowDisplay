@@ -4,6 +4,7 @@
 #include "app_events.h"
 #include "app_stats.h"
 #include "app_wifi.h"
+#include "app_slave_presence_service.h"
 
 #include <inttypes.h>
 #include <stdatomic.h>
@@ -466,7 +467,10 @@ static esp_err_t install_release(const app_ota_release_t *release,
                 goto done;
             }
             ota_stage(trace, "flash-nyitás");
-            result = esp_ota_begin(target, release->size, &ota);
+            /* A több MiB-os egyszeri törlés hosszú flash/cache-terhelést okoz.
+             * A blokkonkénti, sorrendi törlés megtartja a méret- és hash-
+             * ellenőrzést, miközben nem törli egyszerre a teljes image-területet. */
+            result = esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &ota);
             if (result != ESP_OK)
             {
                 ota_error(trace, "esp_ota_begin", result);
@@ -865,6 +869,19 @@ esp_err_t app_ota_request_auto_update(void)
     }
     app_events_add(APP_EVENT_INFO, "Automatikus frissítés kézi ellenőrzése kérve a weboldalról.");
     return ESP_OK;
+}
+
+/* Azonos kiszolgálás a 10,1″-es és a 4B Slave-en. A foglaltság alatt
+ * nem dobjuk el az érvényes, időkorlátos BLE-kérést. */
+void app_ota_poll_remote_request(void)
+{
+    if (!atomic_load(&s_worker_ready) || app_ota_operation_active() || !app_wifi_is_connected() ||
+        !app_slave_presence_service_take_ota_request())
+        return;
+    if (app_ota_request_auto_update() == ESP_OK)
+        app_events_add(APP_EVENT_INFO, "A Master kérésére indított frissítésellenőrzés.");
+    else
+        app_events_add(APP_EVENT_WARNING, "A Master kérésére indított frissítésellenőrzés nem indult el.");
 }
 
 static void day_changed(void)

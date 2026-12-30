@@ -56,7 +56,10 @@ közös kizárást használ.
 
 A firmware **nem kerül teljes egészében RAM-ba**, és nincs SD-n tárolt
 átmeneti bináris: 4096 bájtos pufferből közvetlenül az inaktív OTA-partícióba
-írunk. Az első 288 bájt ellenőrzése flash-írás előtt történik.
+írunk. Az első 288 bájt ellenőrzése flash-írás előtt történik. A sorrendi
+flash-törlés nem egyszerre törli a teljes firmware helyét, így rövidebb
+törlési szakaszok váltakoznak a letöltéssel. A kézi Master-kérés a párosított
+nagy és kis Slave-re is továbbmegy; a fogadást az eszköz saját naplója jelzi.
 RAM kell a HTTPS/TLS-klienshez, a release JSON-jához (legfeljebb 65537 bájtos
 szövegpuffer és a feldolgozott JSON) és a SHA256-listához (16385 bájtos puffer).
 A két szöveges válasz nem él egyszerre a firmware-letöltéssel.

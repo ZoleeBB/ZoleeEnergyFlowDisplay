@@ -719,11 +719,7 @@ static void slave_poll(int64_t now)
                 portEXIT_CRITICAL(&s_policy_lock);
             }
         }
-        if (!waste_reading && !s_intercom_reading && !s_presence_reading && (!slave_intercom_available() || s_intercom_next > now))
-#else
-        if (!waste_reading && !s_presence_reading && !moon_reading)
 #endif
-            slave_stats_poll(now);
         if (s_profile_waiting && app_ble_profile_ready())
         {
             s_profile_waiting = false;
@@ -772,11 +768,11 @@ static void slave_poll(int64_t now)
             waste_last = 0;
         }
         if (remote_waste && s_slave_ready && !waste_reading && !s_presence_reading &&
-            !s_profile_reading && !s_profile_waiting && !slave_stats_busy() && now >= waste_due &&
+            !s_profile_reading && !s_profile_waiting && now >= waste_due &&
 #ifdef APP_INTERCOM_SLAVE
-            !s_intercom_reading && (!slave_intercom_available() || s_intercom_next > now)
+            !slave_stats_transport_busy() && !s_intercom_reading && (!slave_intercom_available() || s_intercom_next > now)
 #else
-            !moon_reading
+            !slave_stats_busy() && !moon_reading
 #endif
         ) {
             waste_due = now + 5000000;
@@ -785,6 +781,16 @@ static void slave_poll(int64_t now)
             if (ble_gattc_read_long(s_master, remote_waste, 0, receive_waste, NULL))
                 waste_reading = false;
         }
+        /* A nagy statisztikaátvitel csak a rövid jelenlét/OTA és a
+         * hulladéknaptár-olvasás után induljon újra. Így egyik sem éhezik
+         * ki, ha a 4B kaputelefon és a statisztika egy időben aktív. */
+#ifdef APP_INTERCOM_SLAVE
+        if (!waste_reading && !s_intercom_reading && !s_presence_reading &&
+            (!slave_intercom_available() || s_intercom_next > now))
+#else
+        if (!waste_reading && !s_presence_reading && !moon_reading)
+#endif
+            slave_stats_poll(now);
         int8_t rssi;
         if (ble_gap_conn_rssi(s_master, &rssi) == 0)
             s_master_rssi = rssi;
