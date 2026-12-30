@@ -25,6 +25,17 @@ with tempfile.TemporaryDirectory(prefix='solar-journey-') as directory:
                     'main/app_payload.c', 'main/app_config.c', '-Wl,--wrap=time',
                     '-l:libcjson.so.1', '-pthread', '-lm', '-o', binary], cwd=ROOT, check=True)
     subprocess.run([binary], check=True, timeout=20)
+with tempfile.TemporaryDirectory(prefix='waste-calendar-') as directory:
+    binary = str(Path(directory) / 'test')
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
+                    '-Werror=frame-larger-than=2048', '-fsanitize=undefined', '-fno-sanitize-recover=all',
+                    '-Imain', 'tests/test_waste_calendar.c', 'main/app_waste_calendar.c',
+                    'main/app_waste_vertikal.c', '-o', binary], cwd=ROOT, check=True)
+    subprocess.run([binary], check=True, timeout=20)
+    for module in ('app_waste_calendar.c', 'app_waste_vertikal.c'):
+        subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
+                        '-Werror=frame-larger-than=1024', '-Imain', '-c', 'main/' + module,
+                        '-o', str(Path(directory) / (module + '.o'))], cwd=ROOT, check=True)
 with tempfile.TemporaryDirectory(prefix='energy-flow-disabled-') as directory:
     binary = str(Path(directory) / 'test')
     subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra', '-Werror',
