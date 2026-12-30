@@ -1,7 +1,7 @@
 # Hulladéknaptár – fejlesztési terv és műszaki alapok / Waste collection calendar
 
 **Fejlesztés alatt / Work in progress.** Az első lépés a szolgáltatói JSON-fájl
-feldolgozása és a helyi naptári modell. Ebben a lépésben a készülék még nem
+feldolgozása, a helyi naptári modell és a tárolási/időzítési segédek. Ebben a lépésben a készülék még nem
 indít letöltést, a beállítások és a kijelző felülete még nem változnak.
 
 ## Adatforrás
@@ -24,6 +24,14 @@ körzetindexet). Azonos utcán belüli több körzetnél explicit választás ke
   címhez tartozó körzetkorlát. A normál mezősorrendnél egy átmenet, megváltozott
   sorrendnél legfeljebb két átmenet. Az olvasó kifejezetten megkülönbözteti
   a hiányzó helyet, a többértelmű körzetet, az érvénytelen fájlt és az I/O-hibát.
+- A szolgáltatói interfész `locations` callbackje települést, utcát és
+  a többértelmű utca körzeteit sorolja fel folyamatosan, teljes lista
+  heap-foglalása nélkül. A megszakítás megkülönböztetett eredmény.
+- `app_waste_cache.c`: verziózott, CRC32-ellenőrzött, a szolgáltatóhoz és
+  a pontos helyhez kötött egyéves fájlformátum (legfeljebb 1002 bájt); az
+  azonos címet ellenőrző olvasó hiba esetén nem írja felül a korábbi adatot.
+  03:00-s napi ütemezés, 3 órás retry, 7 napos elavulás; a runtime az SD
+  atomi cseréjét és a tényleges hálózati munkát később valósítja meg.
 - `app_waste_calendar.c`: évenként 368 bájtos, napokra indexelt négybites maszkok;
   két év tárolása esetén 736 bájt. A 30 napos lista az aktuális nappal kezdődik,
   a típusonkénti következő naptól függetlenül. A jelzés a holnapi típusok és a
@@ -70,6 +78,6 @@ The provider-independent local-date model and streaming VERTIKAL parser are
 implemented first. The parser does not require Home Assistant, a full JSON
 DOM or country-wide in-memory schedules. Only the two selected yearly masks
 are retained for the eventual display. Tests cover year boundaries, cutoff,
-combined types, invalid input and address ambiguity. Networking, SD cache,
+combined types, invalid input and address ambiguity. Networking, SD cache file I/O,
 web settings, theme overrides, final native-size icons and BLE/display
 integration remain to be implemented; this is not yet a user-visible feature.

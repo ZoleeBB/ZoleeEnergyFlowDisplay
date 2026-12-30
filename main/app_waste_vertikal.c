@@ -487,6 +487,204 @@ static app_waste_result_t extract(app_waste_reader_t reader, unsigned year,
     return result;
 }
 
+/* A beállítási oldal a neveket callbacken kapja: nincs állandó település-
+ * vagy utcalista. Mezőfüggetlen sorrendhez az első átmenet a választott
+ * település indexét vagy a körzetindexeket keresi, a második listáz. */
+typedef struct {
+    const app_waste_place_t *place;
+    app_waste_location_level_t level;
+    app_waste_location_fn emit;
+    void *context;
+    selection_t selection;
+    unsigned town_index;
+    bool town_found, cancelled;
+} listing_t;
+
+static bool emit_name(listing_t *list, const char *name)
+{
+    if (list->emit(list->context, name)) return true;
+    list->cancelled = true;
+    return false;
+}
+
+static bool list_streets(parser_t *p, listing_t *list)
+{
+    if (!accept(p, '[')) return false;
+    if (accept(p, ']')) return true;
+    do {
+        char name[APP_WASTE_MAX_NAME];
+        if (!accept(p, '[') || !string(p, name, sizeof name) || !*name || !accept(p, ',') ||
+            !indices(p, NULL, false) || !accept(p, ']') || !emit_name(list, name)) return false;
+        if (accept(p, ']')) return true;
+    } while (accept(p, ','));
+    return false;
+}
+
+static bool list_town(parser_t *p, listing_t *list, unsigned index, bool second)
+{
+    if (!accept(p, '{')) return false;
+    bool has_name = false, has_index = false, has_streets = false;
+    char name[APP_WASTE_MAX_NAME];
+    do {
+        char key[APP_WASTE_MAX_NAME];
+        if (!string(p, key, sizeof key) || !accept(p, ':')) return false;
+        if (!strcmp(key, "n")) {
+            if (has_name || !string(p, name, sizeof name) || !*name) return false;
+            has_name = true;
+        } else if (!strcmp(key, "s")) {
+            unsigned district_index;
+            if (has_index || !read_uint(p, &district_index)) return false;
+            has_index = true;
+        } else if (!strcmp(key, "u")) {
+            if (has_streets) return false;
+            if (second && list->town_index == index) {
+                if (!list_streets(p, list)) return false;
+            } else if (!skip_value(p, 0)) return false;
+            has_streets = true;
+        } else if (!skip_value(p, 0)) return false;
+        if (accept(p, '}')) {
+            if (!has_name || has_index == has_streets) return false;
+            if (second) return true;
+            if (list->level == APP_WASTE_TOWNS) return emit_name(list, name);
+            if (!strcmp(name, list->place->town)) {
+                if (list->town_found) return false;
+                list->town_found = true;
+                list->town_index = index;
+            }
+            return true;
+        }
+    } while (accept(p, ','));
+    return false;
+}
+
+static bool list_towns(parser_t *p, listing_t *list, bool second)
+{
+    if (!accept(p, '[') || accept(p, ']')) return false;
+    unsigned index = 0;
+    do {
+        if (!list_town(p, list, index, second)) return false;
+        if (accept(p, ']')) return !second || list->town_index <= index;
+        if (index == UINT_MAX) return false;
+        ++index;
+    } while (accept(p, ','));
+    return false;
+}
+
+static bool list_district(parser_t *p, listing_t *list, unsigned year)
+{
+    if (!accept(p, '{')) return false;
+    bool has_name = false, has_days = false;
+    char name[APP_WASTE_MAX_NAME] = "";
+    app_waste_year_t entry = {.year = (uint16_t)year};
+    do {
+        char key[APP_WASTE_MAX_NAME];
+        if (!string(p, key, sizeof key) || !accept(p, ':')) return false;
+        if (!strcmp(key, "k")) {
+            if (has_name || !string(p, name, sizeof name)) return false;
+            has_name = true;
+        } else if (!strcmp(key, "d")) {
+            if (has_days || !days(p, &entry)) return false;
+            has_days = true;
+        } else if (!skip_value(p, 0)) return false;
+        if (accept(p, '}')) {
+            if (!has_days) return false;
+            /* Egy teljes települést vagy egyetlen utcai körzetet nem kell
+             * a felhasználónak külön megadnia. */
+            if (list->selection.count == 1) return true;
+            return *name && emit_name(list, name);
+        }
+    } while (accept(p, ','));
+    return false;
+}
+
+static bool list_schedules(parser_t *p, listing_t *list, unsigned year)
+{
+    if (!accept(p, '[') || accept(p, ']')) return false;
+    unsigned index = 0, found = 0;
+    do {
+        bool target = false;
+        for (unsigned i = 0; i < list->selection.count; ++i) {
+            if (list->selection.ids[i] == index) { target = true; break; }
+        }
+        if (target) {
+            ++found;
+            if (!list_district(p, list, year)) return false;
+        } else if (!skip_value(p, 0)) return false;
+        if (accept(p, ']')) return found == list->selection.count;
+        if (index == UINT_MAX) return false;
+        ++index;
+    } while (accept(p, ','));
+    return false;
+}
+
+static bool list_document(parser_t *p, unsigned year, listing_t *list, bool second)
+{
+    bool has_year = false, has_towns = false, has_schedules = false;
+    if (!accept(p, '{')) return false;
+    do {
+        char key[APP_WASTE_MAX_NAME];
+        if (!string(p, key, sizeof key) || !accept(p, ':')) return false;
+        if (!strcmp(key, "year")) {
+            unsigned actual;
+            if (has_year || !read_uint(p, &actual) || actual != year) return false;
+            has_year = true;
+        } else if (!strcmp(key, "towns")) {
+            if (has_towns) return false;
+            if (list->level != APP_WASTE_DISTRICTS) {
+                if (!list_towns(p, list, second)) return false;
+            } else if (!second) {
+                if (!towns(p, list->place, &list->selection)) return false;
+            } else if (!skip_value(p, 0)) return false;
+            has_towns = true;
+        } else if (!strcmp(key, "sch")) {
+            if (has_schedules) return false;
+            if (second && list->level == APP_WASTE_DISTRICTS) {
+                if (!list_schedules(p, list, year)) return false;
+            } else if (!skip_value(p, 0)) return false;
+            has_schedules = true;
+        } else if (!skip_value(p, 0)) return false;
+        if (accept(p, '}')) {
+            whitespace(p);
+            return has_year && has_towns && has_schedules && peek(p) == -1 &&
+                   !p->io_error && !p->too_large;
+        }
+    } while (accept(p, ','));
+    return false;
+}
+
+static app_waste_result_t locations(app_waste_reader_t reader, unsigned year,
+                                    app_waste_location_level_t level, const app_waste_place_t *place,
+                                    app_waste_location_fn emit, void *context)
+{
+    if (!reader.read || !emit || year < 2000 || year > 9999 ||
+        (level != APP_WASTE_TOWNS && level != APP_WASTE_STREETS && level != APP_WASTE_DISTRICTS) ||
+        (level != APP_WASTE_TOWNS && (!place || !place->town || !*place->town)))
+        return APP_WASTE_INVALID_FILE;
+    parser_t *p = calloc(1, sizeof *p);
+    if (!p) return APP_WASTE_NO_MEMORY;
+    p->source = reader;
+    listing_t list = {.place = place, .level = level, .emit = emit, .context = context};
+    bool ok = list_document(p, year, &list, false);
+    bool found = level == APP_WASTE_TOWNS || (level == APP_WASTE_STREETS && list.town_found) ||
+                 (level == APP_WASTE_DISTRICTS && list.selection.town_found &&
+                  list.selection.street_found && list.selection.count);
+    if (ok && found && level != APP_WASTE_TOWNS) {
+        if (!reader.rewind || !reader.rewind(reader.context)) {
+            p->io_error = true;
+            ok = false;
+        } else {
+            memset(p, 0, sizeof *p);
+            p->source = reader;
+            ok = list_document(p, year, &list, true);
+        }
+    }
+    app_waste_result_t result = list.cancelled ? APP_WASTE_CANCELLED :
+        p->io_error ? APP_WASTE_IO_ERROR : !ok ? APP_WASTE_INVALID_FILE :
+        !found ? APP_WASTE_NOT_FOUND : APP_WASTE_OK;
+    free(p);
+    return result;
+}
+
 static bool url(unsigned year, char *out, size_t capacity)
 {
     if (!out || !capacity || year < 2000 || year > 9999) return false;
@@ -499,4 +697,5 @@ const app_waste_provider_t app_waste_vertikal = {
     .id = "vertikal",
     .url = url,
     .extract = extract,
+    .locations = locations,
 };

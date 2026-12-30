@@ -1,4 +1,5 @@
 #include "app_waste_provider.h"
+#include "app_waste_cache.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -98,6 +99,57 @@ static void test_provider(void)
     }
 }
 
+typedef struct {
+    char names[4][APP_WASTE_MAX_NAME];
+    unsigned count, limit;
+} names_t;
+
+static bool add_name(void *context, const char *name)
+{
+    names_t *names = context;
+    if (names->count == names->limit) return false;
+    assert(names->count < 4);
+    strcpy(names->names[names->count++], name);
+    return true;
+}
+
+static app_waste_result_t enumerate(const char *json, app_waste_location_level_t level,
+                                    const app_waste_place_t *place, names_t *names)
+{
+    fixture_t fixture = {json, 0, strlen(json), 3, false};
+    app_waste_reader_t reader = {read_fixture, rewind_fixture, &fixture};
+    return app_waste_vertikal.locations(reader, 2027, level, place, add_name, names);
+}
+
+static void test_locations(void)
+{
+    const char *json = "{\"sch\":[{\"k\":\"Körzet 1\",\"d\":{}},{\"d\":{},\"k\":\"Körzet 2\"}],"
+                       "\"towns\":[{\"u\":[[\"Fő út\",[0,1]],[\"Kis utca\",[1]]],\"n\":\"A város\"},"
+                       "{\"n\":\"B\",\"s\":0}],\"year\":2027}";
+    names_t names = {.limit = 4};
+    assert(enumerate(json, APP_WASTE_TOWNS, NULL, &names) == APP_WASTE_OK);
+    assert(names.count == 2 && !strcmp(names.names[0], "A város") && !strcmp(names.names[1], "B"));
+    app_waste_place_t place = {"A város", NULL, NULL};
+    names.count = 0;
+    assert(enumerate(json, APP_WASTE_STREETS, &place, &names) == APP_WASTE_OK);
+    assert(names.count == 2 && !strcmp(names.names[0], "Fő út") && !strcmp(names.names[1], "Kis utca"));
+    names.count = 0;
+    place.street = "Fő út";
+    assert(enumerate(json, APP_WASTE_DISTRICTS, &place, &names) == APP_WASTE_OK);
+    assert(names.count == 2 && !strcmp(names.names[0], "Körzet 1") && !strcmp(names.names[1], "Körzet 2"));
+    names.count = 0;
+    place.street = "Kis utca";
+    assert(enumerate(json, APP_WASTE_DISTRICTS, &place, &names) == APP_WASTE_OK && !names.count);
+    place.town = "Nincs";
+    assert(enumerate(json, APP_WASTE_STREETS, &place, &names) == APP_WASTE_NOT_FOUND);
+    place.town = "B";
+    place.street = NULL;
+    assert(enumerate(json, APP_WASTE_STREETS, &place, &names) == APP_WASTE_OK && !names.count);
+    assert(enumerate(json, APP_WASTE_DISTRICTS, &place, &names) == APP_WASTE_OK && !names.count);
+    names.limit = 1;
+    assert(enumerate(json, APP_WASTE_TOWNS, NULL, &names) == APP_WASTE_CANCELLED && names.count == 1);
+}
+
 static void test_summary(void)
 {
     app_waste_year_t old = {.year = 2026}, next = {.year = 2027};
@@ -138,6 +190,53 @@ static void test_summary(void)
     assert(!app_waste_year_valid(&next));
 }
 
+static void test_cache(void)
+{
+    const uint64_t stamp = UINT64_C(1798588800);
+    app_waste_place_t place = {"Veresegyház", "Fő út", "A"};
+    app_waste_year_t source = {.year = 2027};
+    assert(sizeof source == 368);
+    assert(app_waste_year_add(&source, 101, APP_WASTE_MIXED | APP_WASTE_TREE));
+    static uint8_t bytes[APP_WASTE_CACHE_MAX];
+    size_t size = app_waste_cache_encode("vertikal", &place, &source, stamp, bytes, sizeof bytes);
+    assert(size && size < sizeof bytes);
+    app_waste_year_t result = {0};
+    uint64_t sync = 0;
+    assert(app_waste_cache_decode("vertikal", &place, 2027, bytes, size, &result, &sync));
+    assert(sync == stamp && !memcmp(&source, &result, sizeof source));
+    assert(!app_waste_cache_decode("vertikal", &place, 2026, bytes, size, &result, &sync));
+    assert(!app_waste_cache_decode("other", &place, 2027, bytes, size, &result, &sync));
+    const app_waste_place_t wrong = {"Veresegyház", "Fő út", "B"};
+    assert(!app_waste_cache_decode("vertikal", &wrong, 2027, bytes, size, &result, &sync));
+    assert(!app_waste_cache_decode("vertikal", &place, 2027, bytes, size - 1, &result, &sync));
+    assert(!memcmp(&source, &result, sizeof source) && sync == stamp);
+    for (size_t i = 0; i < size; ++i) {
+        bytes[i] ^= 0x80;
+        assert(!app_waste_cache_decode("vertikal", &place, 2027, bytes, size, &result, &sync));
+        bytes[i] ^= 0x80;
+    }
+    assert(!memcmp(&source, &result, sizeof source) && sync == stamp);
+    assert(!app_waste_cache_encode("vertikal", &place, &source, 0, bytes, sizeof bytes));
+    assert(!app_waste_cache_encode("vertikal", &place, &source, stamp, bytes, size - 1));
+    assert(!app_waste_cache_stale(stamp + APP_WASTE_STALE_SECONDS - 1, stamp));
+    assert(app_waste_cache_stale(stamp + APP_WASTE_STALE_SECONDS, stamp));
+    assert(!app_waste_cache_stale(stamp - 1, stamp));
+    app_waste_refresh_state_t state = {stamp, 20261230, true};
+    assert(!app_waste_refresh_due(true, false, false, stamp + 3600, 20261230, 200, true, &state));
+    assert(!app_waste_refresh_due(true, false, false, stamp + 86400, 20261231, 179, true, &state));
+    assert(app_waste_refresh_due(true, false, false, stamp + 86400, 20261231, 180, true, &state));
+    assert(app_waste_refresh_due(true, false, true, stamp + 60, 20261230, 200, true, &state));
+    assert(!app_waste_refresh_due(true, true, true, stamp + 60, 20261230, 200, true, &state));
+    assert(!app_waste_refresh_due(false, false, true, stamp + 60, 20261230, 200, true, &state));
+    assert(!app_waste_refresh_due(true, false, true, 0, 20261230, 200, true, &state));
+    state.success = false;
+    assert(!app_waste_refresh_due(true, false, false, stamp + APP_WASTE_RETRY_SECONDS - 1,
+                                  20261230, 200, true, &state));
+    assert(app_waste_refresh_due(true, false, false, stamp + APP_WASTE_RETRY_SECONDS,
+                                 20261230, 200, true, &state));
+    assert(app_waste_refresh_due(true, false, false, stamp, 20261230, 50, false, NULL));
+}
+
 static int read_file(void *context, uint8_t *buffer, size_t capacity)
 {
     FILE *f = context;
@@ -169,6 +268,8 @@ int main(int argc, char **argv)
     }
     test_provider();
     test_summary();
+    test_locations();
+    test_cache();
     puts("Waste calendar tests passed");
     return 0;
 }
