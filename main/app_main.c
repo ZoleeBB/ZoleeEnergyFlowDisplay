@@ -419,7 +419,6 @@ void app_main(void)
             app_loxone_audio_run();
         }
         if (s_config.data_recept_mode == APP_DATA_INVERTER) app_inverter_tick();
-        app_waste_runtime_tick();
         if (esp_timer_get_time() >= next_retry) {
             if (s_retry_web) s_retry_web = app_web_start(&s_config) != ESP_OK;
             if (s_retry_ingest) s_retry_ingest = app_ingest_init(s_config.data_recept_mode) != ESP_OK;

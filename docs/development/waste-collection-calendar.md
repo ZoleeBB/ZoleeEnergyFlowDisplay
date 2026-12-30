@@ -44,7 +44,8 @@ a `sch` mező a négy típus `v`, `s`, `z`, `f` MMDD napjait tartalmazza.
 Az évenként változó körzetindex helyett a hely szöveges neve mentődik.
 
 - HTTPS, hitelesítési lánc ellenőrzése, feltételes GET (ETag/Last-Modified)
-  és 1 MiB felső mérethatár. Az OTA meglévő háttérworkerét használja.
+  és 1 MiB felső mérethatár. Az OTA meglévő háttérworkerét használja,
+  így Loxone módban a main taskot foglaló Audio-kapcsolattól is független.
 - Induláskor cache-beolvasás és ellenőrzés; utána napi 03:00-kor,
   sikertelenség esetén háromóránként újrapróbálkozás. Decemberben a következő
   év letöltését is megkísérli; a még nem publikált következő év 404-es

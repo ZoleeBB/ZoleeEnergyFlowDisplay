@@ -166,6 +166,8 @@ void nvs_close(nvs_handle_t handle) { (void)handle; }
 static esp_ota_img_states_t running_state;
 
 #include "../main/app_ota_auto.c"
+void app_waste_runtime_tick(void) {}
+bool app_waste_runtime_poll_needed(void) { return false; }
 
 static esp_app_desc_t running_desc = {.version = "v2.0.0",
                                       .project_name = "zolee_energy_flow_display"};

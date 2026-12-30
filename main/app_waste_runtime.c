@@ -445,6 +445,11 @@ bool app_waste_runtime_request(void)
     return true; /* Elfogadva; foglalt worker esetén a következő tick ütemezi. */
 }
 
+bool app_waste_runtime_poll_needed(void)
+{
+    return s_config && (s_config->enabled || atomic_load(&s_pending) || atomic_load(&s_manual));
+}
+
 bool app_waste_runtime_busy(void) { return atomic_load(&s_pending) || atomic_load(&s_manual); }
 
 unsigned app_waste_runtime_catalog_year(void)

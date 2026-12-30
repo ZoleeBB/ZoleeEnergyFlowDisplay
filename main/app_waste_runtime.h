@@ -5,6 +5,8 @@
 
 void app_waste_runtime_init(const app_config_t *config);
 void app_waste_runtime_tick(void);
+/* Az OTA worker csak aktív naptárnál ébred periodikusan. */
+bool app_waste_runtime_poll_needed(void);
 bool app_waste_runtime_request(void);
 bool app_waste_runtime_busy(void);
 unsigned app_waste_runtime_catalog_year(void);

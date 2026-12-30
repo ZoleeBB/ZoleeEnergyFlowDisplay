@@ -181,6 +181,7 @@ void app_loxone_audio_run(void)
 }
 esp_err_t app_intercom_prepare_video(void) { ++intercom_preparations; return ESP_OK; }
 void app_location_init(app_config_t *cfg) { (void)cfg; }
+void app_waste_runtime_init(const app_config_t *cfg) { assert(cfg && cfg->data_recept_mode==mode); }
 void app_inverter_tick(void) { assert(mode == APP_DATA_INVERTER); ++inverter_ticks; }
 esp_err_t app_ble_seed_start(const app_config_t *cfg)
 {
