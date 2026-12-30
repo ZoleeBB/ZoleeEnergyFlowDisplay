@@ -143,9 +143,27 @@ static void open_popup(lv_event_t *event)
         label(body,line,52,y+6,pw-105,false,ink);y+=43;
     }
     y+=12;label(body,tr("A következő 30 nap","Next 30 days"),6,y,pw-55,true,ink);y+=44;
+    int events_width = pw - 55;
+#ifndef APP_WASTE_COMPACT_ONLY
+    /* A kép a görgethető tartalom része, nem a szövegre helyezett réteg.
+     * A teljes 30 napos lista hosszú sorai a bal oszlopban tördelődnek.
+     * Hosszú helynév/figyelmeztetés esetén a kép is lejjebb kerül. */
+    const int art_w = app_waste_popup_art.header.w;
+    const int art_h = app_waste_popup_art.header.h;
+    const int art_x = pw - 36 - art_w - 16;
+    if (art_x >= 6 + 250 + 16)
+    {
+        events_width = art_x - 6 - 16;
+        int art_y = LV_MAX(y, ph - 82 - art_h - 12);
+        lv_obj_t *illustration = lv_image_create(body);
+        lv_image_set_src(illustration, &app_waste_popup_art);
+        lv_obj_set_pos(illustration, art_x, art_y);
+        lv_obj_remove_flag(illustration, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    }
+#endif
     if(!s.summary.count){
         label(body,s.summary.window_complete?tr("Nincs tervezett szállítás.","No scheduled collection."):
-            tr("Nincs ismert esemény.","No known event."),6,y,pw-55,false,ink);
+            tr("Nincs ismert esemény.","No known event."),6,y,events_width,false,ink);
     }else{
         /* Egyetlen szöveges lista: nincs 30 külön widget. */
         char *events=lv_malloc(30*128+1);
@@ -164,7 +182,7 @@ static void open_popup(lv_event_t *event)
                 }
                 if(used+1<30*128){events[used++]='\n';events[used]=0;}
             }
-            label(body,events,6,y,pw-55,false,ink);
+            label(body,events,6,y,events_width,false,ink);
             lv_free(events);
         }
     }

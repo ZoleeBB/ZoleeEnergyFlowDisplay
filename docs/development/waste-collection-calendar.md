@@ -107,6 +107,15 @@ segédfájl-kezelés készíti elő a használt méretet, ha van kapacitás.
 A webes sablonkezelő ellenőrzi a manifestet és a hivatkozott fájlokat.
 A Rendszer és a 4B saját UI-ja a központi képeket használja. A 10,1″-es
 Master és Slave továbbra is kattintható jelzést és részletes ablakot kap.
+A részletes ablak jobb alsó részében a jóváhagyott, átlátszó hátterű
+kukásautós illusztráció látható nappal és éjjel. A natív 330×220 pixeles
+RGB565A8 kép 217 800 bájtot foglal a firmware flashében; nincs PNG-dekódolás,
+SD-olvasás vagy külön kibontott képpuffer. A teljes forráskép nincs a
+repóban; az importáló `tools/prepare_waste_popup.py`, a végleges nyers
+asset `main/assets/raw/waste_popup.rgb565a8`. A kép csak a megnyitott
+popupban jön létre; a bal oldali eseménylista szükség esetén tördelhető
+és görgethető. A hosszú cím és a figyelmeztetés nem takarja a képet.
+A 4B firmware és szimulátor nem tartalmazza ezt a képadatot.
 A 720×720-as 4B Slave csak akkor jeleníti meg a kukásautót és az érintett
 típusokat, amikor a Master szerint aktív a szállítási időablak (előző nap
 éjféltől a szállítás napján beállított időpontig). Nincs inaktív ikon vagy

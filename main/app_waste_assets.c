@@ -18,3 +18,17 @@
 #include "app_waste_icon_data.inc"
 #undef WASTE_IMAGE
 #undef WASTE_ALIGN
+
+#ifndef APP_WASTE_COMPACT_ONLY
+/* A nagy címképes grafika közvetlenül a flashből olvasható, dekódolás
+ * és futásidejű képpuffer nélkül. A 4B firmware nem tartalmazza. */
+extern const uint8_t _binary_waste_popup_rgb565a8_start[];
+const lv_image_dsc_t app_waste_popup_art = {
+    .header = {
+        .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB565A8,
+        .w = 330, .h = 220, .stride = 660,
+    },
+    .data_size = 330U * 220U * 3U,
+    .data = _binary_waste_popup_rgb565a8_start,
+};
+#endif
