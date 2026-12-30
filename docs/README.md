@@ -13,7 +13,7 @@ az új kezdőoldalak összerendezik őket, nem cserélik le a tartalmukat.
 [IRC termosztát](irc-controller.md) ·
 [Redőnyvezérlés](shading-controller.md) ·
 [További Otthon-blokkok](loxone-home-controls.md) · [Audio](audio-controller.md) ·
-[Kaputelefon](intercom.md) · [Hibakeresés](errors.md)
+[Kaputelefon](intercom.md) · [Hulladéknaptár](development/waste-collection-calendar.md) · [Hibakeresés](errors.md)
 
 Az Otthon-kártyákhoz a [blokkonkénti leírás- és képmutató](features/README.md#otthon-kártyák-leírásai-és-képei)
 ad közvetlen hivatkozást. Az oldalak felvételét, a füles szerkesztőt és a

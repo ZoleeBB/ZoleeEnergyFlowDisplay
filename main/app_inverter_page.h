@@ -16,7 +16,7 @@ static const char app_inverter_page[] =
 "#slave-profiles button{margin:4px 8px 4px 0}.feedback-error{color:var(--danger)}\n"
 "@media(max-width:480px){.week-row{grid-template-columns:1fr 1fr}.week-row>label:first-child{grid-column:1/-1}.grid{grid-template-columns:minmax(0,1fr)}}\n"
 "</style></head>\n"
-"<body data-page=\"inverter\"><header class='topbar'><a class='brand' href='/'>Zolee Energy Flow Display</a><nav aria-label='Fő menü'><a href='/' data-nav='home'>Kezdőlap</a><a href='/settings' data-nav='settings'>Beállítások</a><a href='/loxone' data-nav='loxone'>Loxone</a><a href='/templates' data-nav='templates'>Sablonok</a><a href='/backup' data-nav='backup'>Mentés</a><a href='/update' data-nav='update'>Frissítés</a><a href='/diagnostics' data-nav='diagnostics'>Diagnosztika</a></nav></header><!--APP_SUPPORT-->\n"
+"<body data-page=\"inverter\"><header class='topbar'><a class='brand' href='/'>Zolee Energy Flow Display</a><nav aria-label='Fő menü'><a href='/' data-nav='home'>Kezdőlap</a><a href='/settings' data-nav='settings'>Beállítások</a><a href='/loxone' data-nav='loxone'>Loxone</a><a href='/templates' data-nav='templates'>Sablonok</a><a href='/waste' data-nav='waste'>Hulladéknaptár</a><a href='/backup' data-nav='backup'>Mentés</a><a href='/update' data-nav='update'>Frissítés</a><a href='/diagnostics' data-nav='diagnostics'>Diagnosztika</a></nav></header><!--APP_SUPPORT-->\n"
 "<h1>Inverter beállítások</h1>\n"
 "<p id=\"sync-status\" role=\"status\"></p>\n"
 "<form id=\"inverter-form\"><fieldset id=\"inverter-fields\">\n"

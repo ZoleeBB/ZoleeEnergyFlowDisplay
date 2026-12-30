@@ -129,6 +129,8 @@ typedef int (*attr_cb)(uint16_t, const struct ble_gatt_error *, struct ble_gatt_
 static const ble_uuid128_t s_service_uuid = {{1000}}, s_energy_uuid = {{1001}},
                            s_weather_uuid = {{1002}}, s_clock_uuid = {{1003}},
                            s_v4_profile_uuid = {{1010}}, s_profile_uuid = {{1004}}, s_stats_uuid = {{1005}}, s_presence_uuid = {{1006}};
+static const ble_uuid128_t s_waste_uuid = {{1012}};
+#include "app_waste_display.h"
 #ifdef APP_INTERCOM_SLAVE
 static const ble_uuid128_t s_intercom_uuid = {{1007}}, s_intercom_profile_uuid = {{1008}}, s_intercom_extras_uuid = {{1009}};
 void app_intercom_control_disconnected(void) {}
@@ -691,6 +693,25 @@ int main(void)
     slave_profile_read(7, &ok, &invalid_attr, NULL);
     assert(terminations == before_termination + 2);
     presence_client_tests();
+    slave_reset();
+    s_master=7;
+    app_waste_display_t waste={.enabled=true,.visible=true,.summary={.today=20261231,
+        .today_known=true,.tomorrow_known=true,.window_complete=true,
+        .active=APP_WASTE_MIXED,.count=1,.events={{20270101,APP_WASTE_MIXED}}}};
+    uint8_t bytes[APP_WASTE_WIRE_SIZE];
+    assert(app_waste_wire_encode(&waste,bytes));
+    waste_reading=true;waste_length=0;
+    for(unsigned offset=0;offset<sizeof bytes;offset+=20){
+        struct os_mbuf part={.len=sizeof bytes-offset<20?sizeof bytes-offset:20};
+        memcpy(part.data,bytes+offset,part.len);
+        struct ble_gatt_attr attr={.om=&part,.offset=offset};
+        receive_waste(7,&ok,&attr,NULL);
+    }
+    receive_waste(7,&done,NULL,NULL);
+    app_waste_display_get(&waste);
+    assert(!waste_reading&&waste.enabled&&waste.summary.active==APP_WASTE_MIXED);
+    slave_reset();app_waste_display_get(&waste);
+    assert(!waste.enabled);
 #ifdef APP_INTERCOM_SLAVE
     slave_reset();
     s_master = 7;

@@ -57,8 +57,16 @@ function validateManifest(doc,files){
  if(encoded>(resources?6291456:5242880)||decoded>(resources?20971520:12582912)||files.get('template.json').length>65536)throw Error('Memóriakorlát túllépve');
  for(const mode of ['light','dark']){
   const scene=doc[mode];if(!scene||!color(scene.background)||!Array.isArray(scene.elements)||scene.elements.length>96)throw Error('Hiányzó vagy hibás világos/sötét nézet');
-  const hotspot=scene.home_hotspot;
-  if(hotspot&&(!['x','y','w','h'].every(key=>Number.isInteger(hotspot[key]))||hotspot.x<0||hotspot.y<0||hotspot.w<1||hotspot.h<1||hotspot.x+hotspot.w>1280||hotspot.y+hotspot.h>800))throw Error('Hibás ház érintési terület');
+  for(const key of ['home_hotspot','grid_hotspot']){const hotspot=scene[key];
+  if(hotspot&&(!['x','y','w','h'].every(key=>Number.isInteger(hotspot[key]))||hotspot.x<0||hotspot.y<0||hotspot.w<1||hotspot.h<1||hotspot.x+hotspot.w>1280||hotspot.y+hotspot.h>800))throw Error(key==='home_hotspot'?'Hibás ház érintési terület':'Hibás hálózat érintési terület');}
+  if(scene.waste_calendar!==undefined){
+   const w=scene.waste_calendar;
+   if(!w||typeof w!=='object'||Array.isArray(w)||!Number.isInteger(w.x)||w.x<0||w.x>1072||!Number.isInteger(w.y)||w.y<0||w.y>762|| (w.replace_label!==undefined&&(typeof w.replace_label!=='string'||new TextEncoder().encode(w.replace_label).length>160)))throw Error('Hibás hulladéknaptár-elhelyezés');
+   if(w.icons!==undefined){
+    if(!w.icons||typeof w.icons!=='object'||Array.isArray(w.icons))throw Error('Hibás hulladéknaptár-ikonkészlet');
+    for(const [key,file] of Object.entries(w.icons))if(!['truck','inactive','mixed','recycling','green','tree'].includes(key)||!safeAsset(file)||!files.has(file)||['preview-light.png','preview-dark.png'].includes(file))throw Error('Hibás hulladéknaptár-ikon');
+   }
+  }
   for(const [index,e] of scene.elements.entries()){
    if(!types.includes(e.type))throw Error('Nem támogatott elemtípus ('+mode+', #'+(index+1)+'): '+e.type+'. Firmware-frissítés szükséges.');
    if(!['x','y','w','h'].every(k=>Number.isInteger(e[k]))||e.x<0||e.y<0||e.w<1||e.h<1||e.x+e.w>1280||e.y+e.h>800)

@@ -112,6 +112,34 @@ static void slave_diagnostics(void)
                       s_master_rssi);
 }
 
+static uint16_t remote_waste, waste_length;
+static int64_t waste_due, waste_last;
+static uint8_t waste_bytes[APP_WASTE_WIRE_SIZE];
+static bool waste_reading;
+static int receive_waste(uint16_t conn, const struct ble_gatt_error *error,
+                         struct ble_gatt_attr *attr, void *arg)
+{
+    (void)arg;
+    if (conn != s_master || !waste_reading) return 0;
+    if (!error->status && attr) {
+        size_t n = OS_MBUF_PKTLEN(attr->om);
+        if (attr->offset == waste_length && n <= sizeof(waste_bytes) - waste_length &&
+            !os_mbuf_copydata(attr->om, 0, n, waste_bytes + waste_length)) {
+            waste_length += n;
+            return 0;
+        }
+    }
+    app_waste_display_t display;
+    if (error->status == BLE_HS_EDONE && security_authenticated(conn) &&
+        app_waste_wire_decode(waste_bytes, waste_length, &display)) {
+        app_waste_display_publish(&display);
+        waste_last = esp_timer_get_time();
+        waste_due = waste_last + 30000000;
+    }
+    waste_reading = false;
+    return 0;
+}
+
 #ifndef APP_INTERCOM_SLAVE
 static uint16_t remote_moon, moon_length;
 static int64_t moon_due;
@@ -156,6 +184,10 @@ static void slave_reset(void)
     memset(s_remote_defs, 0, sizeof(s_remote_defs));
     s_remote_profile = s_remote_v4_profile = 0;
     s_remote_stats = 0;
+    remote_waste = waste_length = 0;
+    waste_reading = false;
+    waste_due = waste_last = 0;
+    app_waste_display_clear();
 #ifndef APP_INTERCOM_SLAVE
     remote_moon = 0;
     moon_reading = false;
@@ -496,6 +528,8 @@ static int slave_characteristic(uint16_t conn,
         if (!ble_uuid_cmp(&chr->uuid.u, &s_moon_uuid.u) && (chr->properties & BLE_GATT_CHR_PROP_READ))
             remote_moon = chr->val_handle;
 #endif
+        if (!ble_uuid_cmp(&chr->uuid.u, &s_waste_uuid.u) && (chr->properties & BLE_GATT_CHR_PROP_READ))
+            remote_waste = chr->val_handle;
         const ble_uuid128_t *uuids[] = {&s_energy_uuid, &s_weather_uuid, &s_clock_uuid};
         if (ble_uuid_cmp(&chr->uuid.u, &s_presence_uuid.u) == 0 &&
             (chr->properties & BLE_GATT_CHR_PROP_READ))
@@ -677,7 +711,7 @@ static void slave_poll(int64_t now)
     if (s_master != BLE_HS_CONN_HANDLE_NONE)
     {
 #ifdef APP_INTERCOM_SLAVE
-        if (s_slave_ready && slave_intercom_available()) {
+        if (s_slave_ready && !waste_reading && slave_intercom_available()) {
             slave_intercom_poll(now);
             if (!s_remote_v4_profile && s_intercom_status_data[0]) {
                 portENTER_CRITICAL(&s_policy_lock);
@@ -685,9 +719,9 @@ static void slave_poll(int64_t now)
                 portEXIT_CRITICAL(&s_policy_lock);
             }
         }
-        if (!s_intercom_reading && !s_presence_reading && (!slave_intercom_available() || s_intercom_next > now))
+        if (!waste_reading && !s_intercom_reading && !s_presence_reading && (!slave_intercom_available() || s_intercom_next > now))
 #else
-        if (!s_presence_reading && !moon_reading)
+        if (!waste_reading && !s_presence_reading && !moon_reading)
 #endif
             slave_stats_poll(now);
         if (s_profile_waiting && app_ble_profile_ready())
@@ -706,7 +740,7 @@ static void slave_poll(int64_t now)
 #else
             !moon_reading &&
 #endif
-            s_slave_ready && !s_profile_reading && !s_profile_waiting && !s_presence_reading && !slave_stats_busy() && now >= s_profile_next_read)
+            !waste_reading && s_slave_ready && !s_profile_reading && !s_profile_waiting && !s_presence_reading && !slave_stats_busy() && now >= s_profile_next_read)
             slave_read_profile();
         if ((!s_slave_ready && now >= s_setup_deadline_us) ||
             (s_slave_ready &&
@@ -718,13 +752,13 @@ static void slave_poll(int64_t now)
         }
         slave_try_frame(now);
 #ifdef APP_INTERCOM_SLAVE
-        if (!s_intercom_reading)
+        if (!waste_reading && !s_intercom_reading)
 #else
-        if (!moon_reading)
+        if (!waste_reading && !moon_reading)
 #endif
             slave_presence_poll(now);
 #ifndef APP_INTERCOM_SLAVE
-        if (remote_moon && s_slave_ready && !moon_reading && !s_presence_reading &&
+        if (remote_moon && s_slave_ready && !waste_reading && !moon_reading && !s_presence_reading &&
             !s_profile_reading && !s_profile_waiting && !slave_stats_busy() && now >= moon_due) {
             moon_due = now + 5000000;
             moon_length = 0;
@@ -733,6 +767,24 @@ static void slave_poll(int64_t now)
                 moon_reading = false;
         }
 #endif
+        if (waste_last && now - waste_last > 120000000) {
+            app_waste_display_clear();
+            waste_last = 0;
+        }
+        if (remote_waste && s_slave_ready && !waste_reading && !s_presence_reading &&
+            !s_profile_reading && !s_profile_waiting && !slave_stats_busy() && now >= waste_due &&
+#ifdef APP_INTERCOM_SLAVE
+            !s_intercom_reading && (!slave_intercom_available() || s_intercom_next > now)
+#else
+            !moon_reading
+#endif
+        ) {
+            waste_due = now + 5000000;
+            waste_length = 0;
+            waste_reading = true;
+            if (ble_gattc_read_long(s_master, remote_waste, 0, receive_waste, NULL))
+                waste_reading = false;
+        }
         int8_t rssi;
         if (ble_gap_conn_rssi(s_master, &rssi) == 0)
             s_master_rssi = rssi;

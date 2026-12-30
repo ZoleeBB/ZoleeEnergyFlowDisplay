@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hulladéknaptár</title><style>/*COMMON_CSS*/
+#waste-form label{display:block;margin:10px 0}#waste-form select{min-width:220px}#waste-form input[type=time]{width:auto}#waste-status{white-space:pre-line}.waste-peer{display:block;padding:8px 0}
+</style></head>
+<body data-page="waste"><!--APP_NAV--><!--APP_SUPPORT--><main>
+<section class="card"><h1 id="heading">Hulladéknaptár</h1>
+<p id="waste-status" role="status">Betöltés…</p>
+<button type="button" id="refresh-calendar">Naptár frissítése</button>
+<form id="waste-form">
+<label><input type="checkbox" id="enabled"> <span data-en="Enable waste calendar">Hulladéknaptár engedélyezése</span></label>
+<label><span data-en="Provider">Szolgáltató</span><br><select id="provider"><option value="vertikal">VERTIKAL</option></select></label>
+<label><span data-en="Town">Település</span><br><select id="town"></select></label>
+<label><span data-en="Street (if applicable)">Utca (ha szükséges)</span><br><select id="street"></select></label>
+<label><span data-en="District (if applicable)">Körzet (ha szükséges)</span><br><select id="district"></select></label>
+<label><span data-en="Show until on collection day">Jelzés a szállítás napján eddig</span><br><input type="time" required id="cutoff"></label>
+<label><input type="checkbox" id="master"> <span data-en="Display on Master">Megjelenítés a Master kijelzőn</span></label>
+<button type="submit" id="save-calendar" disabled data-en="Save settings">Beállítások mentése</button>
+</form><p id="waste-message" role="status"></p></section>
+<section class="card"><h2 data-en="Slave displays">Slave kijelzők</h2><div id="slave-displays"></div></section>
+</main><script>/*WASTE_JS*/</script></body></html>

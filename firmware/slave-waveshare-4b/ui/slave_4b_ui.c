@@ -1,3 +1,4 @@
+#include "app_waste_ui.h"
 /* A háttérbe égetett illusztrációk előtt minden mérési adat natív LVGL elem.
  * Érvénytelen/lejárt minta esetén nincs mozgás és nincs régi teljesítményérték. */
 #include "slave_4b_ui.h"
@@ -562,6 +563,7 @@ void slave_4b_ui_create(lv_obj_t *screen)
     lv_obj_t *diagnostics_button = box(root, 590, 0, 130, 78);
     lv_obj_add_flag(diagnostics_button, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(diagnostics_button, diagnostics_toggle, LV_EVENT_CLICKED, NULL);
+    app_waste_ui_bind(root,root,26,58,false,true,NULL,NULL,NULL);
     summary_create();
     diagnostics_create();
     layout(false);
@@ -661,6 +663,9 @@ void slave_4b_ui_update(const app_energy_sample_t *sample, bool available,
         lv_obj_delete(disabled_overlay);
         disabled_overlay = NULL;
     }
+    if(sample)app_waste_ui_night(sample->night_mode);
+    app_waste_ui_update(!disabled && !searching && available && !slave_4b_ui_diagnostics_visible() &&
+                        !slave_4b_ui_summary_visible() && !pin_pad);
     if (disabled || searching) return;
     app_energy_sample_t empty = {0};
     if (!sample)

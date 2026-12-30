@@ -1,5 +1,6 @@
 #include "app_loxone_model.h"
 #include "app_payload.h"
+#include "app_grid_current.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -48,9 +49,72 @@ static void presence_configuration(void)
     cJSON_Delete(root);
     puts("PASS: Master presence legacy defaults, four day/night combinations, 1-86400 s roundtrip and strict malformed-profile rejection");
 }
+static void grid_current_configuration(void)
+{
+    cJSON *root = cJSON_Parse("{\"host\":\"miniserver\",\"port\":80,\"tls\":false,\"username\":\"display\"}");
+    lx_config_t cfg;
+    assert(root && lx_config_parse(root, &cfg, false));
+    assert(cfg.grid_breaker_amps == 0);
+    const char *invalid[] = {"null", "true", "\"32\"", "-1", "0.01", "1001", "1e999"};
+    for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i)
+    {
+        assert(cJSON_AddItemToObject(root, "grid_breaker_amps", cJSON_Parse(invalid[i])));
+        assert(!lx_config_parse(root, &cfg, false));
+        cJSON_DeleteItemFromObjectCaseSensitive(root, "grid_breaker_amps");
+    }
+    assert(cJSON_AddNumberToObject(root, "grid_breaker_amps", 32));
+    assert(lx_config_parse(root, &cfg, false));
+    cJSON_Delete(root);
+    lx_values_t values = {0};
+    lx_grid_currents_t current;
+    unsigned char frame[24];
+    for (unsigned i = 0; i < LX_CURRENT_COUNT; ++i)
+    {
+        numeric(frame, i == 0 ? -30400 : 0);
+        frame[0] += i;
+        unsigned field = LX_FIELD_CURRENT_FIRST + i;
+        assert(!lx_fields[field].required && !lx_field_enabled(true, field));
+        lx_uuid_string(frame, cfg.map[field].uuid);
+        cfg.map[field].scale = 0.001;
+        if (i != 2)
+            assert(lx_values_update(&values, &cfg, 2, frame, sizeof(frame)));
+    }
+    lx_grid_currents_snapshot(&cfg, &values, &current);
+    assert(current.breaker_amps == 32 && current.configured_mask == 7 && current.valid_mask == 3);
+    assert(fabs(current.amps[0] - 30.4) < 1e-8 && current.amps[1] == 0);
+    numeric(frame, NAN);
+    assert(lx_values_update(&values, &cfg, 2, frame, sizeof(frame)));
+    lx_grid_currents_snapshot(&cfg, &values, &current);
+    assert(current.valid_mask == 2);
+    lx_grid_currents_snapshot(&cfg, NULL, &current);
+    assert(current.valid_mask == 0 && current.configured_mask == 7);
+    cJSON *saved = lx_config_json(&cfg);
+    lx_config_t restored;
+    assert(saved && lx_config_parse(saved, &restored, false));
+    assert(restored.grid_breaker_amps == 32 && restored.map[LX_FIELD_CURRENT_FIRST].scale == 0.001);
+    cJSON_Delete(saved);
+    cfg.energy_flow_disabled = true;
+    lx_grid_currents_snapshot(&cfg, &values, &current);
+    assert(current.configured_mask == 0 && current.valid_mask == 0);
+    assert(app_grid_current_bar(0, 32) == 0);
+    assert(app_grid_current_bar(16, 32) == 400);
+    assert(app_grid_current_bar(30.4, 32) == 760);
+    assert(app_grid_current_bar(32, 32) == APP_GRID_CURRENT_LIMIT_MARK);
+    assert(app_grid_current_bar(40, 32) == APP_GRID_CURRENT_BAR_MAX);
+    assert(app_grid_current_bar(80, 32) == APP_GRID_CURRENT_BAR_MAX);
+    assert(app_grid_current_color(0, 32) == 0x16B854);
+    assert(app_grid_current_color(16, 32) == 0xF4DE22);
+    assert(app_grid_current_color(25.6, 32) == 0xFF8A15);
+    assert(app_grid_current_color(30.4, 32) == 0xF52232);
+    assert(app_grid_current_color(32, 32) == 0xF52232);
+    assert(app_grid_current_color(24, 32) != app_grid_current_color(22, 32));
+    puts("PASS: optional phase currents, signed readings, valid zero, missing/invalid state, legacy and saved breaker, disabled energy, 80% scale and 95% red");
+}
+
 int main(void)
 {
     presence_configuration();
+    grid_current_configuration();
     assert(lx_token_refresh_delay_us(0,1700000000)==3600000000LL);
     assert(lx_token_refresh_delay_us(1700000000-1230768000+600,1700000000)==300000000LL);
     assert(lx_token_refresh_delay_us(1700000000-1230768000-1,1700000000)==1000000LL);

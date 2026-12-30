@@ -25,6 +25,7 @@ typedef struct
     uint32_t timeout_seconds;
     bool blank_at_night;
     bool blank_at_day;
+    bool waste_hidden; /* Master webes beállítás; alapból látható. */
     /* A Slave kijelzőjének tájolása: 0, 90, 180 vagy 270 fok. A Slave a saját
      * indulásakor alkalmazza (az érintéssel együtt), futás közben nem váltható. */
     uint16_t rotation_degrees;

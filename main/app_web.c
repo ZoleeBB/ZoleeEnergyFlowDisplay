@@ -1024,6 +1024,7 @@ static esp_err_t diagnostics_page(httpd_req_t *req){
 /* mDNS és HTTP szerver egyszeri inicializálása, majd a végpontok regisztrálása. */
 #include "app_template_web.inc"
 #include "app_settings_web.inc"
+#include "app_waste_web.inc"
 #include "app_loxone_web.inc"
 #include "app_inverter_web.inc"
 #include "app_backup_web.inc"
@@ -1073,7 +1074,7 @@ esp_err_t app_web_start(const app_config_t *cfg)
 
     /* Az ESP-IDF beépített HTTP szerverének indítása. */
     httpd_config_t http_cfg = HTTPD_DEFAULT_CONFIG();
-    http_cfg.max_uri_handlers = 64;
+    http_cfg.max_uri_handlers = 67;
     /* Minden nyitott kapcsolat lwIP-puffereket köt le a szűk, DMA-képes belső
      * RAM-ból; a böngésző hatot is nyit. Négy elég a felülethez, a legrégebbit
      * a szerver magától bontja, így marad keret az SD-nek és a TLS-nek. */
@@ -1159,6 +1160,7 @@ esp_err_t app_web_start(const app_config_t *cfg)
     if ((err = app_http_register(s_server)) != ESP_OK) goto failed;
     if ((err = template_register(s_server)) != ESP_OK) goto failed;
     if ((err = settings_register(s_server)) != ESP_OK) goto failed;
+    if ((err = waste_register(s_server)) != ESP_OK) goto failed;
     if ((err = loxone_register(s_server)) != ESP_OK) goto failed;
     if ((err = inverter_register(s_server)) != ESP_OK) goto failed;
     if ((err = backup_register(s_server)) != ESP_OK) goto failed;

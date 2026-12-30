@@ -221,6 +221,25 @@ static int read_profile(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctx
 #include "app_ble_intercom_server.inc"
 #endif
 
+#include "app_waste_display.h"
+static const ble_uuid128_t s_waste_uuid = SEED_UUID(0x0c);
+#ifndef APP_INTERCOM_SLAVE
+static int read_waste(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)attr; (void)arg;
+    if (ctxt->op != BLE_GATT_ACCESS_OP_READ_CHR) return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+    app_slave_identity_t identity;
+    if (!security_authenticated(conn) || !presence_identity(conn, &identity))
+        return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+    app_waste_display_t display;
+    app_waste_display_get(&display);
+    display.visible = display.enabled && app_slave_presence_service_waste_visible(&identity);
+    uint8_t bytes[APP_WASTE_WIRE_SIZE];
+    if (!app_waste_wire_encode(&display, bytes)) return BLE_ATT_ERR_UNLIKELY;
+    return os_mbuf_append(ctxt->om, bytes, sizeof bytes) ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
+}
+#endif
+
 #ifndef APP_INTERCOM_SLAVE
 #include "app_moon_wire.h"
 static const ble_uuid128_t s_moon_uuid = SEED_UUID(0x0b);
@@ -289,6 +308,9 @@ static struct ble_gatt_chr_def s_characteristics[] = {
         .min_key_size = 16,
     },
 #ifndef APP_INTERCOM_SLAVE
+    {.uuid = &s_waste_uuid.u, .access_cb = read_waste,
+     .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN,
+     .min_key_size = 16},
     {.uuid = &s_moon_uuid.u, .access_cb = read_moon,
      .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN,
      .min_key_size = 16},

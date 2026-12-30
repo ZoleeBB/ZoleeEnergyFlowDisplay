@@ -805,10 +805,21 @@ static bool background_worker_step(void)
     return true;
 }
 
+#ifndef APP_INTERCOM_SLAVE
+#include "app_waste_runtime.h"
+#endif
 static void ota_worker_cycle(void)
 {
+    /* A Loxone Audio a main task végleges tulajdonosa. A percenkénti
+     * naptárfrissítés ezért a már meglévő, ritkán ébredő OTA workeren fut. */
+#ifndef APP_INTERCOM_SLAVE
+    app_waste_runtime_tick();
+    TickType_t wait = app_waste_runtime_poll_needed() ? pdMS_TO_TICKS(10000) : portMAX_DELAY;
+#else
+    TickType_t wait = portMAX_DELAY;
+#endif
     if (!ota_worker_step() && !background_worker_step())
-        xSemaphoreTake(s_worker_wake, portMAX_DELAY);
+        xSemaphoreTake(s_worker_wake, wait);
 }
 
 static void ota_worker(void *arg)

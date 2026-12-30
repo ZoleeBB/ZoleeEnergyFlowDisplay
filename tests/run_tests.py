@@ -25,6 +25,26 @@ with tempfile.TemporaryDirectory(prefix='solar-journey-') as directory:
                     'main/app_payload.c', 'main/app_config.c', '-Wl,--wrap=time',
                     '-l:libcjson.so.1', '-pthread', '-lm', '-o', binary], cwd=ROOT, check=True)
     subprocess.run([binary], check=True, timeout=20)
+with tempfile.TemporaryDirectory(prefix='waste-calendar-') as directory:
+    binary = str(Path(directory) / 'test')
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
+                    '-Werror=frame-larger-than=2048', '-fsanitize=undefined', '-fno-sanitize-recover=all',
+                    '-Imain', 'tests/test_waste_calendar.c', 'main/app_waste_calendar.c',
+                    'main/app_waste_vertikal.c', 'main/app_waste_cache.c', '-o', binary], cwd=ROOT, check=True)
+    subprocess.run([binary], check=True, timeout=20)
+    for module in ('app_waste_calendar.c', 'app_waste_vertikal.c', 'app_waste_cache.c'):
+        subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
+                        '-Werror=frame-larger-than=1024', '-Imain', '-c', 'main/' + module,
+                        '-o', str(Path(directory) / (module + '.o'))], cwd=ROOT, check=True)
+with tempfile.TemporaryDirectory(prefix='waste-display-') as directory:
+    binary = str(Path(directory) / 'test')
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra', '-Werror',
+                    '-fsanitize=undefined', '-fno-sanitize-recover=all', '-Itests/stubs', '-Imain',
+                    '-DportMUX_TYPE=int', '-DportMUX_INITIALIZER_UNLOCKED=0',
+                    '-DportENTER_CRITICAL(x)=((void)(x))', '-DportEXIT_CRITICAL(x)=((void)(x))',
+                    'tests/test_waste_display.c', 'main/app_waste_display.c', 'main/app_waste_calendar.c',
+                    'main/app_config.c', '-l:libcjson.so.1', '-lm', '-o', binary], cwd=ROOT, check=True)
+    subprocess.run([binary], check=True, timeout=20)
 with tempfile.TemporaryDirectory(prefix='energy-flow-disabled-') as directory:
     binary = str(Path(directory) / 'test')
     subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra', '-Werror',
@@ -222,9 +242,10 @@ with tempfile.TemporaryDirectory(prefix='zolee-ble-slave-') as directory:
         binary = str(Path(directory) / 'test_ble_slave')
         subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra',
                         '-Werror', '-fsanitize=undefined', '-fno-sanitize-recover=all',
-                        *flags, '-Itests/stubs', '-Imain', 'tests/test_ble_slave.c',
+                        *flags, '-DAPP_WASTE_DESKTOP', '-Itests/stubs', '-Imain', 'tests/test_ble_slave.c',
                         'main/app_ble_protocol.c', 'main/app_ble_stats_protocol.c',
-                        'main/app_slave_presence.c', 'main/app_slave_display.c', '-lm', '-o', binary], cwd=ROOT, check=True)
+                        'main/app_slave_presence.c', 'main/app_slave_display.c',
+                        'main/app_waste_display.c', 'main/app_waste_calendar.c', '-lm', '-o', binary], cwd=ROOT, check=True)
         subprocess.run([binary], check=True, timeout=10)
 with tempfile.TemporaryDirectory(prefix='zolee-tests-') as directory:
     temp = Path(directory)

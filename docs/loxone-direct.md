@@ -28,6 +28,8 @@ hátralévő idejének számításában felülírja a helyi határt. Nulla, hib�
 értéknél ismét a helyi beállítás számít. Szigetüzemben mindig 5%, felkészüléskor
 mindig 100% a határ. A párosítás a mentett rendszerbeállítást nem módosítja.
 
+A három opcionális hálózati áramerősség párosítása: [Hálózati fázisterhelés](#hálózati-fázisterhelés-csak-loxone-master).
+
 A nappálya opcionális, négy külön numerikus párosítással: `SunAzimuth` (fok,
 0 ≤ érték < 360), `SunAltitude` (fok, −90…90), `Sunrise` és `Sunset`
 (egész perc éjféltől, 0…1439, napkelte < napnyugta). Például 07:00 = 420.
@@ -313,3 +315,41 @@ kijelzőn és Miniserveren megerősítette. A korábbi kezdőállapot- és helyi
 vezérlési hibát ezzel visszaellenőrzöttként tartjuk nyilván; ez nem RAM-,
 DMA-, FPS- vagy tartósterhelési mérés.
 [Statikus előnézetek és részletes ellenőrzési jegyzet](lighting-controller.md).
+
+## Hálózati fázisterhelés (csak Loxone Master)
+
+A webes **Loxone → Adatpárosítás** táblázatban három opcionális analóg
+állapot párosítható: `GridCurrentL1`, `GridCurrentL2`, `GridCurrentL3`.
+Amperben megadott forrásnál szorzó 1, mA-nál 0.001; az eltolás alapértéke 0.
+A táblázat alatti **Hálózati védő kismegszakító névleges értéke** mezőbe az
+egy fázisra vonatkozó, közös névleges A-értéket kell megadni (0.1–1000 A,
+0 = kikapcsolva). Például 3 × 32 A esetén 32-t adj meg.
+A beállítás a párosításokkal együtt menthető; a régi `loxone.json` fájloknál
+a funkció alapból kikapcsolt. A `grid_breaker_amps` kulcs és a három új
+UUID/szorzó/eltolás a Loxone-profil része, a biztonsági mentés is megőrzi.
+
+Ha a határ pozitív és legalább egy fázis párosított, a hálózati ikon
+megérintésére nyílik az élő ablak a Rendszer és az SD-s energiatémákon.
+A sávok 0–125% névleges terhelést mutatnak: a szaggatott vonal a sáv 80%-ánál
+a névleges érték. A kitöltés színe folyamatosan zöld (0%), citromsárga (50%),
+narancs (80%), piros (95%-tól). A névleges értékhez viszonyított százalék
+és a mért amperérték külön jelenik meg; 125% felett a sáv telített,
+de a számszerű mérés továbbra is látható. Előjeles mérésnél az abszolút
+érték jelzi a vezető terhelését. Hiányzó, nem párosított vagy érvénytelen
+fázisértéknél nincs hamis 0 A jelzés. A felugró ablak öt perc
+inaktivitás után automatikusan zárul; az X vagy a háttér érintése azonnal
+bezárja. Témaváltás, kapcsolatvesztés és kaputelefon elsőbbsége esetén
+szintén bezárul.
+
+| Nappal | Éjjel |
+| --- | --- |
+| ![Fázisterhelés világos nézetben](images/grid-current/light.png) | ![Fázisterhelés sötét nézetben](images/grid-current/dark.png) |
+
+*A Master LVGL szimulátor tényleges képei, 32 A-es példabeállítással.*
+
+A fázisértékek a meglévő Loxone WebSocket állapotfrissítésekből érkeznek,
+nem indítunk külön hálózati lekérdezést vagy háttérfeladatot, és nem
+módosítjuk a közös energiaminta, statisztika, illetve a BLE csomagformátumát.
+A funkció nem érhető el HTTP, MQTT, inverter és Slave módban, illetve
+energiaáramlás tiltásakor. A kijelzés tájékoztató jellegű, nem helyettesíti
+a fizikai túláramvédelmet, és nem változtatja meg annak működését.

@@ -614,13 +614,34 @@ static bool validate_scene(const cJSON *scene)
             if (!color(str(palette, keys[i])))
                 return false;
     }
-    const cJSON *hotspot = cJSON_GetObjectItemCaseSensitive(scene, "home_hotspot");
-    if (hotspot && (!cJSON_IsObject(hotspot) || !number(hotspot,"x",0,1279,false) ||
-        !number(hotspot,"y",0,799,false) || !number(hotspot,"w",1,1280,false) ||
-        !number(hotspot,"h",1,800,false) ||
-        cJSON_GetObjectItem(hotspot,"x")->valueint + cJSON_GetObjectItem(hotspot,"w")->valueint > 1280 ||
-        cJSON_GetObjectItem(hotspot,"y")->valueint + cJSON_GetObjectItem(hotspot,"h")->valueint > 800))
-        return false;
+    const char *hotspot_keys[] = {"home_hotspot", "grid_hotspot"};
+    for (unsigned i = 0; i < sizeof(hotspot_keys) / sizeof(hotspot_keys[0]); ++i)
+    {
+        const cJSON *hotspot = cJSON_GetObjectItemCaseSensitive(scene, hotspot_keys[i]);
+        if (hotspot && (!cJSON_IsObject(hotspot) || !number(hotspot,"x",0,1279,false) ||
+            !number(hotspot,"y",0,799,false) || !number(hotspot,"w",1,1280,false) ||
+            !number(hotspot,"h",1,800,false) ||
+            cJSON_GetObjectItem(hotspot,"x")->valueint + cJSON_GetObjectItem(hotspot,"w")->valueint > 1280 ||
+            cJSON_GetObjectItem(hotspot,"y")->valueint + cJSON_GetObjectItem(hotspot,"h")->valueint > 800))
+            return false;
+    }
+    const cJSON *waste = cJSON_GetObjectItemCaseSensitive(scene, "waste_calendar");
+    if (waste) {
+        if (!cJSON_IsObject(waste) || !number(waste,"x",0,1072,false) ||
+            !number(waste,"y",0,762,false)) return false;
+        const cJSON *replace=cJSON_GetObjectItemCaseSensitive(waste,"replace_label");
+        if (replace && (!cJSON_IsString(replace) || strlen(replace->valuestring)>160)) return false;
+        const cJSON *icons=cJSON_GetObjectItemCaseSensitive(waste,"icons");
+        if (icons && !cJSON_IsObject(icons)) return false;
+        const cJSON *icon;
+        cJSON_ArrayForEach(icon,icons) {
+            const char *key=icon->string;
+            if (!key || (strcmp(key,"truck") && strcmp(key,"inactive") && strcmp(key,"mixed") &&
+                strcmp(key,"recycling") && strcmp(key,"green") && strcmp(key,"tree")) ||
+                !cJSON_IsString(icon) || !app_templates_safe_asset(icon->valuestring) ||
+                preview_asset(icon->valuestring)) return false;
+        }
+    }
     const cJSON *elements = cJSON_GetObjectItemCaseSensitive(scene, "elements");
     if (!cJSON_IsArray(elements) || cJSON_GetArraySize(elements) > 96)
         return false;
@@ -1031,8 +1052,15 @@ bool app_templates_validate(const char *directory, cJSON **document, char error[
     const char *themes[] = {"light", "dark"};
     for (int t = 0; valid && t < 2; t++)
     {
+        const cJSON *scene=cJSON_GetObjectItem(root,themes[t]);
+        const cJSON *icon;
+        cJSON_ArrayForEach(icon,cJSON_GetObjectItem(cJSON_GetObjectItem(scene,"waste_calendar"),"icons")) {
+            path_join(path,directory,icon->valuestring);
+            struct stat st;
+            if(stat(path,&st)||!S_ISREG(st.st_mode))valid=false;
+        }
         const cJSON *e;
-        cJSON_ArrayForEach(e, cJSON_GetObjectItem(cJSON_GetObjectItem(root, themes[t]), "elements"))
+        cJSON_ArrayForEach(e, cJSON_GetObjectItem(scene, "elements"))
         {
             if (!strcmp(str(e, "type"), "image"))
             {
@@ -1621,8 +1649,22 @@ static unsigned collect_variants(const cJSON *doc, template_variant_t *out, unsi
     static const char *const scenes[] = {"light", "dark"};
     for (unsigned t = 0; t < 2; t++)
     {
+        const cJSON *scene=cJSON_GetObjectItem(doc,scenes[t]);
+        const cJSON *icons=cJSON_GetObjectItem(cJSON_GetObjectItem(scene,"waste_calendar"),"icons");
+        const char *keys[]={"truck","inactive","mixed","recycling","green","tree"};
+        const unsigned widths[]={56,36,32,32,32,32}, heights[]={36,24,36,36,36,36};
+        for(unsigned i=0;i<6;i++) {
+            const char *name=str(icons,keys[i]);
+            if(!name||!app_templates_safe_asset(name)||preview_asset(name)||total>=max)continue;
+            bool known=false;
+            for(unsigned j=0;j<total;j++)
+                if(out[j].width==widths[i]&&out[j].height==heights[i]&&!strcmp(out[j].file,name))known=true;
+            if(known)continue;
+            snprintf(out[total].file,sizeof(out[total].file),"%.64s",name);
+            out[total].width=widths[i];out[total++].height=heights[i];
+        }
         const cJSON *element;
-        cJSON_ArrayForEach(element, cJSON_GetObjectItem(cJSON_GetObjectItem(doc, scenes[t]), "elements"))
+        cJSON_ArrayForEach(element, cJSON_GetObjectItem(scene, "elements"))
         {
             const char *names[8];
             unsigned n = 0;

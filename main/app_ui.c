@@ -450,8 +450,11 @@ static bool home_modal_is_open(void)
 /* Képernyőcsere, kapcsolatvesztés és kaputelefon azonos kapun vonja vissza
  * a modalokat és parancsokat. A megmaradó kártyafa referenciáit ez nem
  * törölheti: azt csak a clear() dobja el. A hívó tartja az LVGL-zárat. */
+static void grid_current_close(void);
+static void grid_current_reset(void);
 static void home_controls_suspend(void)
 {
+    grid_current_close();
     lighting_ui_reset();
     shading_ui_reset();
     controls_ui_reset();
@@ -459,6 +462,7 @@ static void home_controls_suspend(void)
     app_loxone_home_visible(-1);
 }
 
+#include "app_waste_ui.h"
 #ifndef APP_TEMPLATE_DESKTOP
 static void moon_reset(void);
 static void moon_timeout(void);
@@ -473,6 +477,8 @@ static void clear(void)
 #ifndef APP_TEMPLATE_DESKTOP
     moon_reset();
 #endif
+    app_waste_ui_reset();
+    grid_current_reset();
     s_pair_pad = s_pair_mask = s_pair_countdown = s_pair_window_label = NULL;
     memset(s_pair_digits, 0, sizeof(s_pair_digits));
     s_dash = NULL;
@@ -581,6 +587,8 @@ static void fmt_dec(char *out, size_t n, double v, int d)
     }
 }
 /* Teljesítmény formázása: 1 kW alatt egész W, felette egy tizedes kW. */
+#include "app_grid_current_ui.inc"
+
 static void fmt_power(char *out, size_t n, double kw)
 {
     double a = fabs(kw);
@@ -907,7 +915,7 @@ static void build_dashboard(bool night)
     lv_obj_set_width(brand_detail, 224);
     lv_obj_set_style_text_align(brand_detail, LV_TEXT_ALIGN_CENTER, 0);
 
-    lbl(header,
+    lv_obj_t *subtitle = lbl(header,
         tr("Valós idejű energiaáramlás", "Real-time energy flow"),
         54,
         29,
@@ -1009,6 +1017,7 @@ static void build_dashboard(bool night)
 
     /* Hálózat felül. */
     s_grid_node = energy_circle(flow, 245, 100, 92, &app_img_grid, &s_grid_icon, night, GREEN);
+    grid_current_bind(flow, 199, 54, 92, 92, 0, 0, 0, night);
 
     s_grid = lbl(flow, "-", 170, 12, APP_FONT_22, night ? TEXT_DARK : TEXT_LIGHT);
     lv_obj_set_width(s_grid, 150);
@@ -1314,6 +1323,8 @@ static void build_dashboard(bool night)
     lv_obj_set_style_text_align(s_sd_warn, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_add_flag(s_sd_warn, LV_OBJ_FLAG_HIDDEN);
 
+    app_waste_ui_bind(s_dash,s_screen,80,40,night,
+                      !strcmp(s_cfg.project.language,"hu"),NULL,subtitle,NULL);
     s_dash_created = true;
     s_view = VIEW_DASHBOARD;
     s_last_chart_update_us = 0;
@@ -1538,6 +1549,7 @@ static void __attribute__((noinline)) setup_ui_tick(void)
 static void animation_tick(lv_timer_t *timer)
 {
     (void)timer;
+    grid_current_timeout();
 #ifndef APP_TEMPLATE_DESKTOP
     moon_timeout();
     if (!s_started && s_view != VIEW_FATAL && app_boot_config_setup_pending()) {
@@ -2490,6 +2502,8 @@ static void render_runtime(app_runtime_state_t rt, app_energy_sample_t s, bool h
                 build_dashboard(s.night_mode);
             s_last_night = s.night_mode;
         }
+        app_waste_ui_update(true);
+        grid_current_update(&s_loxone_signals.grid_currents);
         if (template_is_active())
             template_update(&s, &s_stats_snapshot);
         else
@@ -2779,6 +2793,7 @@ static void runtime(void *arg)
             if (bsp_display_lock(-1) == ESP_OK)
             {
 #ifndef APP_TEMPLATE_DESKTOP
+                app_waste_ui_close();
                 moon_close();
 #endif
                 intercom_render();

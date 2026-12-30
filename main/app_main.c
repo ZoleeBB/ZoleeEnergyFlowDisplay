@@ -45,6 +45,7 @@
 #include "app_web.h"
 #include "app_templates.h"
 #include "app_wifi.h"
+#include "app_waste_runtime.h"
 
 /* A konfiguráció fix helye a microSD gyökerében. */
 #define CONFIG_PATH APP_SD_MOUNT_POINT "/config.json"
@@ -365,6 +366,7 @@ static void __attribute__((noinline)) app_boot(void)
         if (s_retry_loxone)
             app_events_add(APP_EVENT_ERROR, "A Loxone kliens előkészítése sikertelen.");
     }
+    app_waste_runtime_init(&s_config);
     if (app_ui_start_runtime() != ESP_OK)
         fatal_forever("Kijelzőhiba", "A kijelző feladata nem indítható.");
 

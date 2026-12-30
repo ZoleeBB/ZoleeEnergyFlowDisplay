@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "cJSON.h"
 
-#define LX_FIELD_COUNT 20
+#define LX_FIELD_COUNT 23
 #define LX_FIELD_BATTERY_TEMP 7
 #define LX_SUN_FIRST 12
 #define LX_SUN_COUNT 4
@@ -16,6 +16,9 @@
 #define LX_FIELD_MAIL 17
 #define LX_FIELD_HUMIDITY 18
 #define LX_FIELD_MIN_SOC 19
+#define LX_FIELD_CURRENT_FIRST 20
+#define LX_CURRENT_COUNT 3
+#define LX_BREAKER_MAX_A 1000
 #define LX_UUID_LEN 37
 #define LX_PASSWORD_MAX 128
 #define LX_CATALOG_MAX 512
@@ -58,12 +61,23 @@ typedef struct
     char password[LX_PASSWORD_MAX];
     lx_mapping_t map[LX_FIELD_COUNT];
     lx_presence_config_t presence;
+    double grid_breaker_amps; /* 0: a fázisterhelés kijelzése kikapcsolva. */
 } lx_config_t;
 typedef struct
 {
     double value[LX_FIELD_COUNT];
     bool seen[LX_FIELD_COUNT];
 } lx_values_t;
+typedef struct
+{
+    double breaker_amps;
+    double amps[LX_CURRENT_COUNT];
+    uint8_t configured_mask, valid_mask;
+} lx_grid_currents_t;
+/* A mentett profil, illetve az aktuális WS-mérések kis RAM-pillanatképe. */
+void lx_grid_currents_snapshot(const lx_config_t *cfg, const lx_values_t *values,
+                               lx_grid_currents_t *out);
+
 void lx_config_defaults(lx_config_t *cfg);
 /* Csak konfigurációs adatok; a jelszó kezelése külön, eszközkulccsal történik. */
 bool lx_config_parse(const cJSON *root, lx_config_t *cfg, bool require_mappings);

@@ -80,6 +80,9 @@ void app_config_set_defaults(app_config_t *cfg)
     cfg->display.night_brightness = 20;
     cfg->display.rotation_degrees = 270;
     cfg->display.touch_wake_seconds = 60;
+    cfg->waste.show_master = true;
+    cfg->waste.cutoff_minute = APP_WASTE_DEFAULT_CUTOFF;
+    copy_text(cfg->waste.provider, sizeof cfg->waste.provider, "vertikal");
     cfg->statistics.save_interval_minutes = 15;
     cfg->statistics.max_integration_gap_seconds = 30;
 
@@ -484,6 +487,27 @@ static bool parse_config(
     } else if (error && *error) {
         return false;
     }
+
+    /* A naptári hely központi Master-beállítás; a Slave csak kijelzési adatokat kap. */
+    cJSON *waste = get_object_section(root, "waste", false, error, error_len);
+    if (waste) {
+        uint32_t cutoff = cfg->waste.cutoff_minute;
+        if (!read_bool01(waste, "enabled", &cfg->waste.enabled, false, error, error_len) ||
+            !read_bool01(waste, "show_master", &cfg->waste.show_master, false, error, error_len) ||
+            !read_u32(waste, "cutoff_minute", &cutoff, 0, 1439, false, error, error_len) ||
+            !read_string(waste, "provider", cfg->waste.provider, sizeof cfg->waste.provider, false, false, error, error_len) ||
+            !read_string(waste, "town", cfg->waste.town, sizeof cfg->waste.town, false, true, error, error_len) ||
+            !read_string(waste, "street", cfg->waste.street, sizeof cfg->waste.street, false, true, error, error_len) ||
+            !read_string(waste, "district", cfg->waste.district, sizeof cfg->waste.district, false, true, error, error_len))
+            return false;
+        if (strcmp(cfg->waste.provider, "vertikal") || (cfg->waste.enabled && !cfg->waste.town[0]) ||
+            (cfg->waste.district[0] && !cfg->waste.street[0])) {
+            set_error(error, error_len, "Érvénytelen hulladéknaptár-szolgáltató vagy helyszín.");
+            return false;
+        }
+        cfg->waste.cutoff_minute = (uint16_t)cutoff;
+    } else if (error && *error) return false;
+    if (slave) cfg->waste.enabled = false;
 
     /* Statisztikai mentés és maximális integrációs rés. */
     cJSON *statistics = get_object_section(root, "statistics", false, error, error_len);

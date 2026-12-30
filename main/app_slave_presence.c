@@ -203,6 +203,7 @@ bool app_slave_presence_update(app_slave_presence_table_t *table, unsigned index
         peer->profile.timeout_seconds == profile->timeout_seconds &&
         peer->profile.blank_at_night == profile->blank_at_night &&
         peer->profile.blank_at_day == profile->blank_at_day &&
+        peer->profile.waste_hidden == profile->waste_hidden &&
         peer->profile.rotation_degrees == profile->rotation_degrees &&
         peer->profile.day_brightness == profile->day_brightness &&
         peer->profile.night_brightness == profile->night_brightness)
@@ -215,6 +216,7 @@ bool app_slave_presence_update(app_slave_presence_table_t *table, unsigned index
     clean.timeout_seconds = profile->timeout_seconds;
     clean.blank_at_night = profile->blank_at_night;
     clean.blank_at_day = profile->blank_at_day;
+    clean.waste_hidden = profile->waste_hidden;
     clean.rotation_degrees = profile->rotation_degrees;
     clean.day_brightness = profile->day_brightness;
     clean.night_brightness = profile->night_brightness;

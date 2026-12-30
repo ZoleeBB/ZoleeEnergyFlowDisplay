@@ -821,6 +821,99 @@ static void template_status_front(void)
         lv_obj_move_foreground(node->obj);
     }
 }
+/* A közös ikonréteg a régi SD-csomagokban is működik. Az új témák megadhatnak
+ * saját pozíciót és egyenként tetszőleges PNG-t. */
+static void template_waste_bind(bool night)
+{
+    int x=32,y=60;
+    const char *id=template_view.id;
+    const char *subtitle=NULL;
+    if(!strcmp(id,"01-live-home")) {x=32;y=53;}
+    else if(!strcmp(id,"09-solar-journey")) {x=31;y=62;subtitle="Tiszta energia. Zöldebb holnap.";}
+    else if(!strcmp(id,"10-battery-diagnostics")) {x=32;y=61;subtitle="Mért energia · SOC · kapacitásbecslés";}
+    else if(!strcmp(id,"11-electric-car")) {x=40;y=70;}
+    else if(!strcmp(id,"06-energy-orbit")) {x=40;y=41;subtitle="Energy Flow Monitor";}
+    else if(!strcmp(id,"05-calm-home")) {x=44;y=64;subtitle="Energy Flow Monitor";}
+    else if(!strcmp(id,"02-energy-paths")||!strcmp(id,"03-instruments")||
+            !strcmp(id,"04-daily-balance")||!strcmp(id,"07-energy-ledger")||
+            !strcmp(id,"08-statistics")) {x=32;y=58;subtitle="Energy Flow Monitor";}
+    const cJSON *scene=cJSON_GetObjectItem(template_view.document,night?"dark":"light");
+    const cJSON *waste=cJSON_GetObjectItemCaseSensitive(scene,"waste_calendar");
+    if(waste){x=tn(waste,"x",x);y=tn(waste,"y",y);subtitle=ts(waste,"replace_label");}
+    lv_obj_t *replace=NULL,*shadow=NULL;
+    if(subtitle&&*subtitle)
+        for(unsigned i=0;i<template_node_count;i++)
+            if(!strcmp(ts(template_nodes[i].spec,"type"),"label") &&
+               !strcmp(ts(template_nodes[i].spec,"text"),subtitle)){
+                replace=template_nodes[i].obj;shadow=template_nodes[i].detail;break;
+            }
+    const char *keys[]={"truck","inactive","mixed","recycling","green","tree"};
+    const unsigned widths[]={56,36,32,32,32,32}, heights[]={36,24,36,36,36,36};
+    const cJSON *icons=cJSON_GetObjectItemCaseSensitive(waste,"icons");
+    const lv_image_dsc_t *overrides[APP_WASTE_UI_ICONS]={0};
+    for(unsigned i=0;i<APP_WASTE_UI_ICONS;i++){
+        const char *file=ts(icons,keys[i]);
+        if(file&&*file)overrides[i]=template_find_image(file,widths[i],heights[i]);
+    }
+    app_waste_ui_bind(s_dash,s_screen,x,y,night,!strcmp(s_cfg.project.language,"hu"),overrides,replace,shadow);
+}
+
+/* A háttérbe rajzolt oszlopokhoz a régi SD-csomagokkal is működő
+ * gyári koordináták tartoznak. Egy új téma megadhat explicit grid_hotspotot. */
+static void template_grid_current_bind(const cJSON *scene, bool night)
+{
+    if (s_cfg.data_recept_mode != APP_DATA_LOXONE || s_cfg.energy_flow_disabled)
+        return;
+    const cJSON *area = cJSON_GetObjectItemCaseSensitive(scene, "grid_hotspot");
+    if (area)
+    {
+        grid_current_bind(s_dash, tn(area, "x", 0), tn(area, "y", 0),
+                          tn(area, "w", 0), tn(area, "h", 0), 0, 0, 0, night);
+        return;
+    }
+    const char *id = template_view.id;
+    if (!strcmp(id, "01-live-home"))
+        grid_current_bind(s_dash, 42, 142, 110, 198, 0, 0, 0, night);
+    else if (!strcmp(id, "06-energy-orbit"))
+        grid_current_bind(s_dash, 1030, 82, 98, 212, 0, 0, 0, night);
+    else if (!strcmp(id, "11-electric-car"))
+        grid_current_bind(s_dash, 135, 95, 88, 180, 0, 0, 0, night);
+    else if (!strcmp(id, "04-daily-balance"))
+    {
+        grid_current_bind(s_dash, 663, 397, 210, 41, 663, 400, 30, night);
+        return;
+    }
+    else if (!strcmp(id, "08-statistics"))
+    {
+        grid_current_bind(s_dash, 524, 98, 230, 66, 615, 98, 28, night);
+        return;
+    }
+    else if (!strcmp(id, "10-battery-diagnostics"))
+    {
+        grid_current_bind(s_dash, 751, 25, 50, 50, 754, 28, 44, night);
+        return;
+    }
+    const cJSON *e, *fallback = NULL;
+    cJSON_ArrayForEach(e, cJSON_GetObjectItemCaseSensitive(scene, "elements"))
+    {
+        const char *file = ts(e, "file"), *type = ts(e, "type"), *source = ts(e, "source");
+        if (!strcmp(type, "image") && (!strcmp(file, "flow_grid.png") ||
+            !strcmp(file, "grid.png") || !strcmp(source, "grid")))
+        {
+            grid_current_bind(s_dash, tn(e, "x", 0), tn(e, "y", 0), tn(e, "w", 0), tn(e, "h", 0),
+                              0, 0, 0, night);
+            return;
+        }
+        if (!fallback && !strcmp(type, "value") && !strcmp(source, "grid"))
+            fallback = e;
+    }
+    if (fallback)
+        grid_current_bind(s_dash, tn(fallback, "x", 0), tn(fallback, "y", 0),
+                          tn(fallback, "w", 0), tn(fallback, "h", 0), 0, 0, 0, night);
+    else if (!grid_current_ui.triggers)
+        grid_current_bind(s_dash, 751, 25, 50, 50, 754, 28, 44, night);
+}
+
 static void template_build(bool night){
     int64_t build_started=esp_timer_get_time();
     clear();template_flow_release_paths();template_node_count=0;template_chart_time=0;
@@ -1076,6 +1169,8 @@ static void template_build(bool night){
     s_sd_warn=lbl(s_dash,tr("SD-kártya hiba","SD card error"),20,776,APP_FONT_12,ORANGE);
     lv_obj_add_flag(s_sd_warn,LV_OBJ_FLAG_HIDDEN);
     if (s_cfg.data_recept_mode == APP_DATA_LOXONE) home_bind_hotspot(s_dash, scene);
+    template_waste_bind(night);
+    template_grid_current_bind(scene, night);
     s_dash_created=true;s_view=VIEW_DASHBOARD;
     /*
      * A sok nagy PNG-vel és négy animált energiaúttal rajzolt gyári

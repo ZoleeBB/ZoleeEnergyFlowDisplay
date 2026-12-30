@@ -11,8 +11,8 @@ class Element {
  addEventListener(name,callback){this['on'+name]=callback;}
  get options(){return this.children;}
 }
-for(const id of ['host','port','username','password','ca_pem','room-filter','category-filter','tls','test','save','status','save-status','connection-save','connection-status','mappings','presence-blank_at_day','presence-blank_at_night','presence-timeout_seconds','presence-save','presence-discard','presence-status','presence-inactive']){const e=new Element();e.id=id;}
-const keys=['PowerGrid','PowerBat','PowerPV','PowerFull','SocBat','Status','NightMode','BatteryTemperature','Temperature','WindSpeed','HasSunRadiation','HasPrecipitation','SunAzimuth','SunAltitude','Sunrise','Sunset','Presence','MailArrived','RelativeHumidity','BatteryMinSoc'];
+for(const id of ['host','port','username','password','ca_pem','room-filter','category-filter','tls','test','save','status','save-status','connection-save','connection-status','mappings','presence-blank_at_day','presence-blank_at_night','presence-timeout_seconds','presence-save','presence-discard','presence-status','presence-inactive','grid_breaker_amps','grid-breaker-settings']){const e=new Element();e.id=id;}
+const keys=['PowerGrid','PowerBat','PowerPV','PowerFull','SocBat','Status','NightMode','BatteryTemperature','Temperature','WindSpeed','HasSunRadiation','HasPrecipitation','SunAzimuth','SunAltitude','Sunrise','Sunset','Presence','MailArrived','RelativeHumidity','BatteryMinSoc','GridCurrentL1','GridCurrentL2','GridCurrentL3'];
 const id='11223344-5566-7788-99aabbccddeeff00';const sent=[];let rejectPost=false,blockGet=false,rejectGet=null,resolveGet=null,getCalls=0,presenceMode='persist',offlineGet=false,pendingPresence=null;
 const state={host:'',port:80,tls:false,ca_pem:'',username:'',has_password:false,busy:false,status:'Paraméterezés szükséges.',catalog:[],mappings:Object.fromEntries(keys.map(k=>[k,{uuid:'',scale:1,offset:0}]))};
 const sandbox={console,structuredClone,AbortController,setTimeout,clearTimeout,setInterval:()=>0,document:{getElementById:id=>nodes.get(id),createElement:tag=>new Element(tag)},fetch:async(url,options={})=>{
@@ -64,6 +64,15 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync('assets/web/loxone.js'
  nodes.get('BatteryMinSoc_scale').value='100';
  assert.equal(sandbox.api.values().mappings.BatteryMinSoc.scale,100);
  assert.equal(sandbox.api.values().mappings.BatteryMinSoc.uuid,id);
+ nodes.get('GridCurrentL1_uuid').value=id;
+ nodes.get('GridCurrentL1_scale').value='0.001';
+ nodes.get('grid_breaker_amps').value='32';
+ assert.equal(sandbox.api.values().grid_breaker_amps,32);
+ assert.equal(sandbox.api.values().mappings.GridCurrentL1.scale,0.001);
+ assert.equal(sandbox.api.values().mappings.GridCurrentL1.uuid,id);
+ nodes.get('grid_breaker_amps').value='-1';
+ assert(vm.runInContext("validate('save')",sandbox).includes('kismegszakító'));
+ nodes.get('grid_breaker_amps').value='32';
  const rows=nodes.get('mappings').children.map(row=>row.id);
  assert.equal(rows.indexOf('mapping-row-RelativeHumidity'),rows.indexOf('mapping-row-Temperature')+1);
  nodes.get('RelativeHumidity_uuid').value=id;
@@ -103,6 +112,8 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync('assets/web/loxone.js'
  const html=fs.readFileSync('assets/web/loxone.html','utf8');assert.equal((html.match(/id="status"/g)||[]).length,1);assert(html.indexOf('id="status"')<html.indexOf('id="mappings"'));
  state.energy_flow_disabled=true;await sandbox.api.refresh();
  assert.equal(nodes.get('mapping-row-PowerGrid').hidden,true);
+ assert(nodes.get('grid-breaker-settings').hidden);
+ assert(nodes.get('mapping-row-GridCurrentL1').hidden);
  assert.equal(nodes.get('presence-inactive').hidden,false);assert(nodes.get('presence-timeout_seconds').disabled&&nodes.get('presence-save').disabled);
  assert.equal(nodes.get('mapping-row-NightMode').hidden,false);
  const disabledValues=sandbox.api.values();assert.deepEqual(Object.keys(disabledValues.mappings),['NightMode','Presence','MailArrived']);

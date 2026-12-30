@@ -201,6 +201,8 @@ static void presence_settings_requests(void)
     for (int i = 0; i < 8; ++i) strcpy(s_saved.map[i].uuid, uuid);
     strcpy(s_saved.map[LX_FIELD_PRESENCE].uuid, uuid);
     s_saved.presence = (lx_presence_config_t){.timeout_seconds = 30, .blank_at_night = true};
+    s_saved.grid_breaker_amps = 32;
+    strcpy(s_saved.map[LX_FIELD_CURRENT_FIRST].uuid, uuid);
     s_energy_disabled = false;
     s_busy = s_home_busy = false;
     cJSON *body = cJSON_Parse("{\"section\":\"presence\",\"presence\":{\"blank_at_day\":true,\"blank_at_night\":false,\"timeout_seconds\":86400},\"host\":\"unsaved-host\",\"password\":\"UnsavedSecret\",\"mappings\":{}}");
@@ -213,6 +215,7 @@ static void presence_settings_requests(void)
     assert(!strcmp(request->config.host, s_saved.host));
     assert(!strcmp(request->config.password, s_saved.password));
     assert(!memcmp(request->config.map, s_saved.map, sizeof(s_saved.map)));
+    assert(request->config.grid_breaker_amps == 32);
     assert(request->config.presence.blank_at_day && !request->config.presence.blank_at_night &&
            request->config.presence.timeout_seconds == 86400);
     /* A 202-es befogadás még nem tartós mentés, a GET a korábbi értéket mutatja. */
@@ -231,10 +234,15 @@ static void presence_settings_requests(void)
     /* Régi teljes mentés és egy másik szakasz mentése sem törölheti a profilt. */
     body = lx_config_json(&s_saved);
     cJSON_DeleteItemFromObjectCaseSensitive(body, "presence");
+    cJSON_DeleteItemFromObjectCaseSensitive(body, "grid_breaker_amps");
+    cJSON_DeleteItemFromObjectCaseSensitive(cJSON_GetObjectItemCaseSensitive(body, "mappings"),
+                                           "GridCurrentL1");
     cJSON_AddNullToObject(body, "password");
     assert(app_loxone_request(body, true) == ESP_OK);
     assert(xQueueReceive(s_requests, &request, 0));
     assert(request->config.presence.timeout_seconds == 86400 && request->config.presence.blank_at_day);
+    assert(request->config.grid_breaker_amps == 32);
+    assert(!strcmp(request->config.map[LX_FIELD_CURRENT_FIRST].uuid, uuid));
     free(request); s_busy = false; cJSON_Delete(body);
     body = cJSON_Parse("{\"section\":\"presence\",\"presence\":{\"blank_at_day\":true,\"blank_at_night\":false,\"timeout_seconds\":0}}");
     assert(app_loxone_request(body, true) != ESP_OK && !s_busy);
@@ -242,6 +250,16 @@ static void presence_settings_requests(void)
     cJSON_Delete(body);
     body = cJSON_Parse("{\"section\":\"presence\",\"presence\":{\"blank_at_day\":true,\"blank_at_night\":true,\"timeout_seconds\":30}}");
     assert(app_loxone_request(body, false) != ESP_OK);
+    cJSON_Delete(body);
+    body = lx_config_json(&s_saved);
+    assert(cJSON_AddStringToObject(body, "section", "mappings"));
+    assert(cJSON_ReplaceItemInObjectCaseSensitive(body, "grid_breaker_amps", cJSON_CreateNumber(25)));
+    assert(app_loxone_request(body, true) == ESP_OK);
+    assert(xQueueReceive(s_requests, &request, 0));
+    assert(request->config.grid_breaker_amps == 25 && s_saved.grid_breaker_amps == 32);
+    free(request); s_busy = false;
+    assert(cJSON_ReplaceItemInObjectCaseSensitive(body, "grid_breaker_amps", cJSON_CreateNumber(-1)));
+    assert(app_loxone_request(body, true) != ESP_OK && !s_busy);
     cJSON_Delete(body);
     lx_config_t next = s_saved;
     strcpy(next.map[LX_FIELD_PRESENCE].uuid, "aabbccdd-5566-7788-99aabbccddeeff00");
@@ -578,11 +596,25 @@ static void home_control_test(lx_config_t *energy)
         assert(update_values(2, delta, sizeof(delta)));
         assert(app_loxone_signals(&signals) && signals.presence.valid && signals.presence.active);
         assert(signals.mail.configured && !signals.mail.valid && !signals.mail.active);
+        signal_config.grid_breaker_amps = 32;
+        strcpy(signal_config.map[LX_FIELD_CURRENT_FIRST].uuid, "00000000-0000-0000-0000000000000002");
+        lx_mapping_t saved_current = s_saved.map[LX_FIELD_CURRENT_FIRST];
+        double saved_breaker = s_saved.grid_breaker_amps;
+        s_saved.grid_breaker_amps = 32;
+        s_saved.map[LX_FIELD_CURRENT_FIRST] = signal_config.map[LX_FIELD_CURRENT_FIRST];
+        s_home_live = true;
+        delta[15] = 2; double current = -30.4; memcpy(delta + 16, &current, sizeof(current));
+        assert(update_values(2, delta, sizeof(delta)));
+        assert(app_loxone_signals(&signals) && signals.grid_currents.valid_mask == 1 &&
+               signals.grid_currents.amps[0] == 30.4 && signals.grid_currents.breaker_amps == 32);
         delta[15] = 1; present = 0; memcpy(delta + 16, &present, sizeof(present));
         assert(update_values(2, delta, sizeof(delta)));
         assert(app_loxone_signals(&signals) && signals.mail.valid && !signals.mail.active);
         invalidate(true);
         assert(app_loxone_signals(&signals) && !signals.presence.valid && !signals.mail.valid);
+        assert(signals.grid_currents.configured_mask == 1 && !signals.grid_currents.valid_mask);
+        s_saved.map[LX_FIELD_CURRENT_FIRST] = saved_current;
+        s_saved.grid_breaker_amps = saved_breaker;
         s_session_config = saved_session;
         s_saved.map[LX_FIELD_PRESENCE] = saved_presence;
         s_saved.map[LX_FIELD_MAIL] = saved_mail;
