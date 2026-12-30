@@ -380,7 +380,7 @@ static void test_solar_battery_route(void){
 }
 
 /* A valódi LVGL objektumokon ellenőrzött Nap pálya finomítások. */
-static void test_waste_overlay(void)
+static __attribute__((noinline)) void test_waste_overlay(void)
 {
     unsigned children=lv_obj_get_child_count(s_dash);
     unsigned screen_children=lv_obj_get_child_count(s_screen);
@@ -3229,7 +3229,7 @@ int main(void)
     assert(full_refresh ? frame_flushes>changed_flushes : invalidations>0);
     lv_display_remove_event_cb_with_user_data(display,count_invalidations,&invalidations);lv_obj_delete(text_probe);
     puts("PASS: unchanged labels, colours and opacity do not invalidate the screen; changed text still refreshes");
-    app_config_t config={0};
+    static app_config_t config={0};
     snprintf(config.project.title,sizeof(config.project.title),"Otthoni energia");
     snprintf(config.project.language,sizeof(config.project.language),"hu");
     snprintf(config.project.currency,sizeof(config.project.currency),"Ft");

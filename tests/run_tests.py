@@ -242,9 +242,10 @@ with tempfile.TemporaryDirectory(prefix='zolee-ble-slave-') as directory:
         binary = str(Path(directory) / 'test_ble_slave')
         subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra',
                         '-Werror', '-fsanitize=undefined', '-fno-sanitize-recover=all',
-                        *flags, '-Itests/stubs', '-Imain', 'tests/test_ble_slave.c',
+                        *flags, '-DAPP_WASTE_DESKTOP', '-Itests/stubs', '-Imain', 'tests/test_ble_slave.c',
                         'main/app_ble_protocol.c', 'main/app_ble_stats_protocol.c',
-                        'main/app_slave_presence.c', 'main/app_slave_display.c', '-lm', '-o', binary], cwd=ROOT, check=True)
+                        'main/app_slave_presence.c', 'main/app_slave_display.c',
+                        'main/app_waste_display.c', 'main/app_waste_calendar.c', '-lm', '-o', binary], cwd=ROOT, check=True)
         subprocess.run([binary], check=True, timeout=10)
 with tempfile.TemporaryDirectory(prefix='zolee-tests-') as directory:
     temp = Path(directory)
