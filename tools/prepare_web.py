@@ -56,6 +56,8 @@ def write_or_check(dest, content):
 def embed(html, js, placeholder, name, header):
     page = (ROOT / 'assets/web' / html).read_text(encoding='utf-8').replace(
         placeholder, (ROOT / 'assets/web' / js).read_text(encoding='utf-8'))
+    if html == 'waste.html':
+        page = page.replace('/*WASTE_MANUAL_MODEL*/', (ROOT / 'assets/web/waste-manual-model.js').read_text(encoding='utf-8'))
     page = page.replace('/*COMMON_CSS*/', common_css()).replace('<!--APP_NAV-->', nav_html('hu'))
     if html in ('loxone.html', 'inverter.html'):
         page = page.replace('/*SLAVES_JS*/', (ROOT / 'assets/web/loxone-slaves.js').read_text())

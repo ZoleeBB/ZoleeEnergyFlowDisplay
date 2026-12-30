@@ -710,6 +710,26 @@ int main(void)
     receive_waste(7,&done,NULL,NULL);
     app_waste_display_get(&waste);
     assert(!waste_reading&&waste.enabled&&waste.summary.active==APP_WASTE_MIXED);
+    /* Ugyanazon GATT karakterisztika és töredékek, de nyolcféle maszk és v2 dátumok. */
+    waste.manual = true;
+    waste.summary.supported = APP_WASTE_ALL;
+    waste.summary.active = APP_WASTE_PAPER | APP_WASTE_BIO;
+    waste.summary.events[0].kinds = waste.summary.active;
+    waste.summary.next[4] = waste.summary.next[7] = 20270101;
+    assert(app_waste_wire_encode(&waste, bytes) && bytes[0] == 2);
+    waste_reading = true;
+    waste_length = 0;
+    for (unsigned offset = 0; offset < sizeof bytes; offset += 20) {
+        struct os_mbuf part = {.len = sizeof bytes - offset < 20 ? sizeof bytes - offset : 20};
+        memcpy(part.data, bytes + offset, part.len);
+        struct ble_gatt_attr attr = {.om = &part, .offset = offset};
+        receive_waste(7, &ok, &attr, NULL);
+    }
+    receive_waste(7, &done, NULL, NULL);
+    app_waste_display_get(&waste);
+    assert(!waste_reading && waste.manual && waste.summary.active == (APP_WASTE_PAPER | APP_WASTE_BIO));
+    assert(waste.summary.next[4] == 20270101 && waste.summary.next[7] == 20270101);
+
     slave_reset();app_waste_display_get(&waste);
     assert(!waste.enabled);
 #ifdef APP_INTERCOM_SLAVE

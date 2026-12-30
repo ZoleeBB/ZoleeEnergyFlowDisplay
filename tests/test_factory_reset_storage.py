@@ -12,6 +12,7 @@ removed = [p + suffix for p in base_settings for suffix in ("", ".rstmp", ".rsba
     "config.json.webtmp", "config.json.webbak", "config.json.rscheck", "loxone.json.tmp",
     "loxone.json.bak", "loxone-home.json.tmp", "loxone-home.json.bak", "templates/order.tmp",
     "templates/order.bak", "templates/selection.tmp", "templates/selection.bak",
+    "waste-manual.cache", "waste-manual.cache.tmp", "waste-manual.cache.bak",
     "logs/events.log", "logs/events-prev.log", "stats/2024-02-29.json",
     "stats/2025-01-03.json.tmp", "stats/2026-12-31.JSON.BAK",
 ]

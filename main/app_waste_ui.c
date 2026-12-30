@@ -14,10 +14,11 @@ LV_FONT_DECLARE(app_font_28);
 
 static const lv_image_dsc_t *const defaults[] = {
     &app_waste_icon_truck, &app_waste_icon_inactive, &app_waste_icon_mixed,
-    &app_waste_icon_recycling, &app_waste_icon_green, &app_waste_icon_tree
+    &app_waste_icon_recycling, &app_waste_icon_green, &app_waste_icon_tree,
+    &app_waste_icon_paper, &app_waste_icon_plastic_metal, &app_waste_icon_glass, &app_waste_icon_bio
 };
 static struct {
-    lv_obj_t *parent, *screen, *subtitle, *subtitle_shadow, *row, *images[5], *popup, *warning;
+    lv_obj_t *parent, *screen, *subtitle, *subtitle_shadow, *row, *images[1 + APP_WASTE_KIND_COUNT], *popup, *warning;
     const lv_image_dsc_t *icons[APP_WASTE_UI_ICONS];
     int x,y;
     bool night,hu,compact,shown,warned;
@@ -36,8 +37,10 @@ static int64_t now_us(void)
 static const char *tr(const char *hu, const char *en) {return ui.hu ? hu : en;}
 static const char *kind(unsigned i)
 {
-    static const char *const hu[]={"Kommunális", "Szelektív", "Zöldhulladék", "Fenyőfa"};
-    static const char *const en[]={"Mixed waste", "Recycling", "Garden waste", "Christmas tree"};
+    static const char *const hu[]={"Kommunális", "Szelektív", "Zöldhulladék", "Fenyőfa",
+        "Papír", "Műanyag és fém", "Üveg", "Konyhai biohulladék"};
+    static const char *const en[]={"Mixed waste", "Recycling", "Garden waste", "Christmas tree",
+        "Paper", "Plastic and metal", "Glass", "Kitchen biowaste"};
     return ui.hu ? hu[i] : en[i];
 }
 static lv_obj_t *shape(lv_obj_t *parent,int x,int y,int w,int h,uint32_t color,lv_opa_t opacity)
@@ -113,8 +116,11 @@ static void open_popup(lv_event_t *event)
     lv_obj_add_event_cb(body,touched,LV_EVENT_PRESSING,NULL);
     lv_obj_add_event_cb(body,touched,LV_EVENT_SCROLL,NULL);
     char place[3*APP_WASTE_DISPLAY_NAME+12];
-    snprintf(place,sizeof place,"%s%s%s%s%s",s.town,s.street[0]?" · ":"",s.street,
-             s.district[0]?" · ":"",s.district);
+    if (s.manual)
+        snprintf(place, sizeof place, "%s", tr("Egyéni naptár", "Custom calendar"));
+    else
+        snprintf(place,sizeof place,"%s%s%s%s%s",s.town,s.street[0]?" · ":"",s.street,
+                 s.district[0]?" · ":"",s.district);
     lv_obj_t *p=label(body,place,6,0,pw-55,false,ink);
     lv_obj_update_layout(p);
     int y=lv_obj_get_height(p)+12;
@@ -126,17 +132,21 @@ static void open_popup(lv_event_t *event)
             6,y,pw-55,false,ui.night?0xFFC260:0x9E4300);
         lv_obj_update_layout(p);y+=lv_obj_get_height(p)+12;
     }
-    char sync[96],stamp[32]="—";
-    time_t when=(time_t)s.last_sync;struct tm tm_value;
+    if (!s.manual) {
+        char sync[96],stamp[32]="—";
+        time_t when=(time_t)s.last_sync;struct tm tm_value;
 #ifdef _WIN32
-    if(s.last_sync&&localtime_s(&tm_value,&when)==0)strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
+        if(s.last_sync&&localtime_s(&tm_value,&when)==0)strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
 #else
-    if(s.last_sync&&localtime_r(&when,&tm_value))strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
+        if(s.last_sync&&localtime_r(&when,&tm_value))strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
 #endif
-    snprintf(sync,sizeof sync,"%s %s",tr("Utolsó ellenőrzés:","Last check:"),stamp);
-    label(body,sync,6,y,pw-55,false,ink);y+=36;
+        snprintf(sync,sizeof sync,"%s %s",tr("Utolsó ellenőrzés:","Last check:"),stamp);
+        label(body,sync,6,y,pw-55,false,ink);y+=36;
+    }
     label(body,tr("Következő szállítás típusonként","Next collection by type"),6,y,pw-55,true,ink);y+=42;
-    for(unsigned i=0;i<4;i++){
+    uint8_t supported = s.summary.supported ? s.summary.supported : APP_WASTE_LEGACY_ALL;
+    for(unsigned i=0;i<APP_WASTE_KIND_COUNT;i++){
+        if (!(supported & (1U << i))) continue;
         lv_obj_t *img=lv_image_create(body);set_image(img,i+2,8,y,32,36);
         char date[16];date_text(date,s.summary.next[i]);
         char line[96];snprintf(line,sizeof line,"%s: %s",kind(i),date);
@@ -175,7 +185,7 @@ static void open_popup(lv_event_t *event)
                 if(n<0||(size_t)n>=30*128+1-used)break;
                 used+=(size_t)n;
                 bool first=true;
-                for(unsigned k=0;k<4;k++)if(s.summary.events[i].kinds&(1U<<k)){
+                for(unsigned k=0;k<APP_WASTE_KIND_COUNT;k++)if(s.summary.events[i].kinds&(1U<<k)){
                     n=snprintf(events+used,30*128+1-used,"%s%s",first?"  ":", ",kind(k));
                     if(n<0||(size_t)n>=30*128+1-used)break;
                     used+=(size_t)n;first=false;
@@ -218,7 +228,7 @@ void app_waste_ui_update(bool allowed)
         }
         else
             lv_obj_remove_flag(ui.row,LV_OBJ_FLAG_CLICKABLE);
-        for(unsigned i=0;i<5;i++)ui.images[i]=lv_image_create(ui.row);
+        for(unsigned i=0;i<=APP_WASTE_LEGACY_COUNT;i++)ui.images[i]=lv_image_create(ui.row);
         if(ui.subtitle)lv_obj_add_flag(ui.subtitle,LV_OBJ_FLAG_HIDDEN);
         if(ui.subtitle_shadow)lv_obj_add_flag(ui.subtitle_shadow,LV_OBJ_FLAG_HIDDEN);
         ui.warning=shape(ui.row,0,0,8,8,0xF9A825,LV_OPA_COVER);
@@ -227,27 +237,54 @@ void app_waste_ui_update(bool allowed)
         lv_obj_add_flag(ui.warning,LV_OBJ_FLAG_HIDDEN);
         ui.warned=false;ui.shown=true;ui.active=UINT32_MAX;
     }
-    bool warning=!ui.compact&&(s.stale||!s.summary.today_known||!s.summary.tomorrow_known);
-    if(ui.warned!=warning || ui.active!=s.summary.active){
-        ui.warned=warning;
-        if(warning){
-            lv_obj_set_pos(ui.warning,s.summary.active?48:32,1);
-            lv_obj_remove_flag(ui.warning,LV_OBJ_FLAG_HIDDEN);
-        }else lv_obj_add_flag(ui.warning,LV_OBJ_FLAG_HIDDEN);
+    bool warning = !ui.compact && (s.stale || !s.summary.today_known || !s.summary.tomorrow_known);
+    bool changed = ui.active != s.summary.active;
+    if (changed) {
+        ui.active = s.summary.active;
+        bool active = ui.active != 0;
+        unsigned count = 0;
+        for (unsigned i = 0; i < APP_WASTE_KIND_COUNT; ++i)
+            if (ui.active & (1U << i)) ++count;
+        /* Az összes téma a már ellenőrzött 208×38-as területet használja.
+         * Az ötödik típustól arányosan zsugorodik a teljes piktogramsor. */
+        int scale = count > APP_WASTE_LEGACY_COUNT ? 208 * 256 / (60 + 37 * count) : 256;
+        int truck_w = active ? 56 * scale / 256 : 36;
+        int truck_h = active ? 36 * scale / 256 : 24;
+        set_image(ui.images[0], active ? 0 : 1, 0, (36 - truck_h) / 2, truck_w, truck_h);
+        lv_obj_set_style_image_opa(ui.images[0], active ? LV_OPA_COVER : (lv_opa_t)89, 0);
+        int x = 60 * scale / 256;
+        unsigned slot = 1;
+        for (unsigned i = 0; i < APP_WASTE_KIND_COUNT; ++i) {
+            if (!(ui.active & (1U << i))) continue;
+            if (!ui.images[slot]) {
+                ui.images[slot] = lv_image_create(ui.row);
+                if (!ui.images[slot]) break;
+            }
+            int height = 36 * scale / 256;
+            set_image(ui.images[slot], i + 2, x, (36 - height) / 2, 32 * scale / 256, height);
+            lv_obj_remove_flag(ui.images[slot], LV_OBJ_FLAG_HIDDEN);
+            x += 37 * scale / 256;
+            ++slot;
+        }
+        for (unsigned i = slot; i <= APP_WASTE_KIND_COUNT; ++i) {
+            if (!ui.images[i]) continue;
+            if (i <= APP_WASTE_LEGACY_COUNT) {
+                lv_obj_add_flag(ui.images[i], LV_OBJ_FLAG_HIDDEN);
+            } else {
+                lv_obj_delete(ui.images[i]);
+                ui.images[i] = NULL;
+            }
+        }
+        lv_obj_set_width(ui.row, active ? x : 56);
+        lv_obj_set_pos(ui.warning, active ? truck_w - 8 : 32, 1);
     }
-    if(ui.active==s.summary.active)return;
-    ui.active=s.summary.active;
-    bool active=ui.active!=0;
-    set_image(ui.images[0],active?0:1,0,active?0:6,active?56:36,active?36:24);
-    lv_obj_set_style_image_opa(ui.images[0],active?LV_OPA_COVER:(lv_opa_t)89,0);
-    int x=60;
-    for(unsigned i=0;i<4;i++){
-        if(active&&(ui.active&(1U<<i))){
-            set_image(ui.images[i+1],i+2,x,0,32,36);
-            lv_obj_remove_flag(ui.images[i+1],LV_OBJ_FLAG_HIDDEN);x+=37;
-        }else lv_obj_add_flag(ui.images[i+1],LV_OBJ_FLAG_HIDDEN);
+    if (ui.warned != warning || changed) {
+        ui.warned = warning;
+        if (warning) {
+            lv_obj_move_foreground(ui.warning);
+            lv_obj_remove_flag(ui.warning, LV_OBJ_FLAG_HIDDEN);
+        } else lv_obj_add_flag(ui.warning, LV_OBJ_FLAG_HIDDEN);
     }
-    lv_obj_set_width(ui.row,active?x:56);
 }
 void app_waste_ui_night(bool night){if(ui.night!=night){app_waste_ui_close();ui.night=night;}}
 void app_waste_ui_reset(void){memset(&ui,0,sizeof ui);}

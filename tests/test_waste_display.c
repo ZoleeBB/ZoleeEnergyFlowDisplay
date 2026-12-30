@@ -17,6 +17,7 @@ int main(void)
     app_waste_display_name(display.district,"Körzet 1");
     uint8_t bytes[APP_WASTE_WIRE_SIZE];
     assert(app_waste_wire_encode(&display,bytes));
+    assert(bytes[0] == 1);
     app_waste_display_t decoded;
     assert(app_waste_wire_decode(bytes,sizeof bytes,&decoded));
     assert(decoded.enabled&&!decoded.visible&&decoded.stale&&decoded.last_sync==display.last_sync);
@@ -27,6 +28,29 @@ int main(void)
         bytes[i]^=1;assert(!app_waste_wire_decode(bytes,sizeof bytes,&decoded));bytes[i]^=1;
     }
     assert(!app_waste_wire_decode(bytes,sizeof bytes-1,&decoded));
+    display.summary.supported = APP_WASTE_ALL;
+    display.summary.active = APP_WASTE_ALL;
+    display.summary.events[0].kinds = APP_WASTE_ALL;
+    for (unsigned i = 4; i < APP_WASTE_KIND_COUNT; ++i) display.summary.next[i] = 20270101;
+    assert(app_waste_wire_encode(&display, bytes) && bytes[0] == 2);
+    assert(app_waste_wire_decode(bytes, sizeof bytes, &decoded));
+    assert(decoded.summary.supported == APP_WASTE_ALL && decoded.summary.active == APP_WASTE_ALL);
+    assert(decoded.summary.events[0].kinds == APP_WASTE_ALL);
+    assert(!memcmp(display.summary.next, decoded.summary.next, sizeof display.summary.next));
+    assert(!strcmp(display.town, decoded.town) && !strcmp(display.street, decoded.street));
+    for (unsigned i = 0; i < sizeof bytes; ++i) {
+        bytes[i] ^= 1;
+        assert(!app_waste_wire_decode(bytes, sizeof bytes, &decoded));
+        bytes[i] ^= 1;
+    }
+    display.summary.supported = APP_WASTE_LEGACY_ALL;
+    assert(!app_waste_wire_encode(&display, bytes));
+    display.summary.supported = APP_WASTE_ALL;
+    display.manual = true;
+    display.stale = false;
+    display.last_sync = 0;
+    assert(app_waste_wire_encode(&display, bytes) && bytes[0] == 2 && (bytes[1] & 64));
+    assert(app_waste_wire_decode(bytes, sizeof bytes, &decoded) && decoded.manual && !decoded.stale);
     app_waste_display_publish(&display);app_waste_display_get(&decoded);
     assert(decoded.summary.count==3);app_waste_display_clear();app_waste_display_get(&decoded);
     assert(!decoded.enabled&&!decoded.summary.count);
@@ -34,5 +58,11 @@ int main(void)
     app_waste_display_name(decoded.town,name);assert(strlen(decoded.town)==94);
     app_config_t cfg;
     app_config_set_defaults(&cfg);assert(!cfg.waste.enabled&&cfg.waste.show_master&&cfg.waste.cutoff_minute==480);
+    char error[128];
+    const char custom[] = "{\"project\":{\"language\":\"hu\"},\"wifi\":{\"ssid\":\"test\"},\"mqtt\":{\"broker\":\"localhost\"},\"waste\":{\"provider\":\"custom\",\"enabled\":1}}";
+    assert(app_config_parse_json(custom, strlen(custom), &cfg, error, sizeof error) == ESP_OK);
+    assert(cfg.waste.enabled && !strcmp(cfg.waste.provider, "custom") && !cfg.waste.town[0]);
+    const char invalid[] = "{\"wifi\":{\"ssid\":\"test\"},\"mqtt\":{\"broker\":\"localhost\"},\"waste\":{\"provider\":\"other\",\"enabled\":1}}";
+    assert(app_config_parse_json(invalid, strlen(invalid), &cfg, error, sizeof error) != ESP_OK);
     puts("PASS: waste display wire CRC, 30-day rollover, UTF-8, atomic snapshot, defaults");
 }

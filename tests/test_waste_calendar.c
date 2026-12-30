@@ -40,6 +40,8 @@ static app_waste_result_t parse(const char *json, const app_waste_place_t *place
 
 static void test_provider(void)
 {
+    assert(app_waste_provider_find("vertikal") == &app_waste_vertikal);
+    assert(!app_waste_provider_find("mohu") && !app_waste_provider_find(NULL));
     const char *fixture = "{\"year\":2027,\"towns\":[{\"n\":\"Kisv\u00e1ros\",\"s\":0},"
         "{\"u\":[[\"\u00c1rp\u00e1d utca\",[0,1]],[\"Fő út\",[1]]],\"n\":\"Veresegyh\\u00e1z\"}],"
         "\"sch\":[{\"k\":\"A\",\"d\":{\"v\":[101,108,108],\"s\":[101],\"z\":[],\"f\":[115]}},"
@@ -195,11 +197,11 @@ static void test_cache(void)
     const uint64_t stamp = UINT64_C(1798588800);
     app_waste_place_t place = {"Veresegyház", "Fő út", "A"};
     app_waste_year_t source = {.year = 2027};
-    assert(sizeof source == 368);
+    assert(sizeof source == 374);
     assert(app_waste_year_add(&source, 101, APP_WASTE_MIXED | APP_WASTE_TREE));
     static uint8_t bytes[APP_WASTE_CACHE_MAX];
     size_t size = app_waste_cache_encode("vertikal", &place, &source, stamp, bytes, sizeof bytes);
-    assert(size && size < sizeof bytes);
+    assert(size && size < sizeof bytes && bytes[4] == 1);
     app_waste_year_t result = {0};
     uint64_t sync = 0;
     assert(app_waste_cache_decode("vertikal", &place, 2027, bytes, size, &result, &sync));
@@ -237,6 +239,43 @@ static void test_cache(void)
     assert(app_waste_refresh_due(true, false, false, stamp, 20261230, 50, false, NULL));
 }
 
+static void test_extended_calendar(void)
+{
+    /* A közös modellnek nem szabad a lekérdezési ablakon kívüli napokat üresnek tekintenie. */
+    app_waste_year_t a = {.year = 2026, .first_day = 361, .last_day = 365,
+        .supported = APP_WASTE_MIXED | APP_WASTE_PAPER | APP_WASTE_PLASTIC_METAL | APP_WASTE_GLASS | APP_WASTE_BIO};
+    app_waste_year_t b = {.year = 2027, .first_day = 1, .last_day = 14, .supported = a.supported};
+    assert(!app_waste_year_add(&a, 1225, APP_WASTE_MIXED));
+    assert(!app_waste_year_add(&a, 1231, APP_WASTE_GREEN));
+    assert(app_waste_year_add(&a, 1231, APP_WASTE_PAPER | APP_WASTE_PLASTIC_METAL));
+    assert(app_waste_year_add(&b, 101, APP_WASTE_GLASS | APP_WASTE_BIO));
+    assert(!app_waste_year_add(&b, 115, APP_WASTE_GLASS));
+    app_waste_summary_t s;
+    assert(app_waste_summarize(&a, &b, 20261231, 479, 480, &s));
+    assert(s.supported == a.supported && s.today_known && s.tomorrow_known && !s.window_complete);
+    assert(s.active == (APP_WASTE_PAPER | APP_WASTE_PLASTIC_METAL | APP_WASTE_GLASS | APP_WASTE_BIO));
+    assert(s.coverage_through == 20270114 && s.next[4] == 20261231 && s.next[7] == 20270101);
+    assert(app_waste_summarize(&a, &b, 20270115, 479, 480, &s));
+    assert(!s.today_known && !s.tomorrow_known && !s.active);
+    const app_waste_place_t place = {"Minta", "Példa utca", "1"};
+    static uint8_t bytes[APP_WASTE_CACHE_MAX];
+    uint64_t stamp = UINT64_C(1798588800), sync = 0;
+    size_t size = app_waste_cache_encode("test", &place, &a, stamp, bytes, sizeof bytes);
+    assert(size && bytes[4] == 2);
+    app_waste_year_t decoded = {0};
+    assert(app_waste_cache_decode("test", &place, 2026, bytes, size, &decoded, &sync));
+    assert(decoded.year == a.year && decoded.first_day == a.first_day && decoded.last_day == a.last_day &&
+           decoded.supported == a.supported && !memcmp(decoded.days, a.days, sizeof a.days) && sync == stamp);
+    for (size_t i = 0; i < size; ++i) {
+        bytes[i] ^= 0x80;
+        assert(!app_waste_cache_decode("test", &place, 2026, bytes, size, &decoded, &sync));
+        bytes[i] ^= 0x80;
+    }
+    assert(!app_waste_cache_decode("vertikal", &place, 2026, bytes, size, &decoded, &sync));
+    a.days[0] = APP_WASTE_PAPER;
+    assert(!app_waste_year_valid(&a));
+}
+
 static int read_file(void *context, uint8_t *buffer, size_t capacity)
 {
     FILE *f = context;
@@ -270,6 +309,7 @@ int main(int argc, char **argv)
     test_summary();
     test_locations();
     test_cache();
+    test_extended_calendar();
     puts("Waste calendar tests passed");
     return 0;
 }

@@ -39,6 +39,7 @@ typedef bool (*app_waste_location_fn)(void *context, const char *name);
 
 typedef struct {
     const char *id;
+    uint8_t supported; /* A forrás által kezelt típusok. */
     bool (*url)(unsigned year, char *out, size_t capacity);
     /* Hiba esetén az out érintetlen marad: a korábban ellenőrzött naptár
      * nem írható felül hibás vagy csonka internetes válasszal. */
@@ -50,3 +51,6 @@ typedef struct {
 } app_waste_provider_t;
 
 extern const app_waste_provider_t app_waste_vertikal;
+
+/* Ismeretlen vagy még nem ellenőrzött forráshoz nincs hálózati adapter. */
+const app_waste_provider_t *app_waste_provider_find(const char *id);

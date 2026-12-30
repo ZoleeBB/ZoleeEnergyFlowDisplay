@@ -64,7 +64,7 @@ function validateManifest(doc,files){
    if(!w||typeof w!=='object'||Array.isArray(w)||!Number.isInteger(w.x)||w.x<0||w.x>1072||!Number.isInteger(w.y)||w.y<0||w.y>762|| (w.replace_label!==undefined&&(typeof w.replace_label!=='string'||new TextEncoder().encode(w.replace_label).length>160)))throw Error('Hibás hulladéknaptár-elhelyezés');
    if(w.icons!==undefined){
     if(!w.icons||typeof w.icons!=='object'||Array.isArray(w.icons))throw Error('Hibás hulladéknaptár-ikonkészlet');
-    for(const [key,file] of Object.entries(w.icons))if(!['truck','inactive','mixed','recycling','green','tree'].includes(key)||!safeAsset(file)||!files.has(file)||['preview-light.png','preview-dark.png'].includes(file))throw Error('Hibás hulladéknaptár-ikon');
+    for(const [key,file] of Object.entries(w.icons))if(!['truck','inactive','mixed','recycling','green','tree','paper','plastic_metal','glass','bio'].includes(key)||!safeAsset(file)||!files.has(file)||['preview-light.png','preview-dark.png'].includes(file))throw Error('Hibás hulladéknaptár-ikon');
    }
   }
   for(const [index,e] of scene.elements.entries()){

@@ -500,8 +500,10 @@ static bool parse_config(
             !read_string(waste, "street", cfg->waste.street, sizeof cfg->waste.street, false, true, error, error_len) ||
             !read_string(waste, "district", cfg->waste.district, sizeof cfg->waste.district, false, true, error, error_len))
             return false;
-        if (strcmp(cfg->waste.provider, "vertikal") || (cfg->waste.enabled && !cfg->waste.town[0]) ||
-            (cfg->waste.district[0] && !cfg->waste.street[0])) {
+        bool custom = !strcmp(cfg->waste.provider, "custom");
+        if ((!custom && strcmp(cfg->waste.provider, "vertikal")) ||
+            (!custom && ((cfg->waste.enabled && !cfg->waste.town[0]) ||
+                         (cfg->waste.district[0] && !cfg->waste.street[0])))) {
             set_error(error, error_len, "Érvénytelen hulladéknaptár-szolgáltató vagy helyszín.");
             return false;
         }

@@ -637,7 +637,8 @@ static bool validate_scene(const cJSON *scene)
         cJSON_ArrayForEach(icon,icons) {
             const char *key=icon->string;
             if (!key || (strcmp(key,"truck") && strcmp(key,"inactive") && strcmp(key,"mixed") &&
-                strcmp(key,"recycling") && strcmp(key,"green") && strcmp(key,"tree")) ||
+                strcmp(key,"recycling") && strcmp(key,"green") && strcmp(key,"tree") &&
+                strcmp(key,"paper") && strcmp(key,"plastic_metal") && strcmp(key,"glass") && strcmp(key,"bio")) ||
                 !cJSON_IsString(icon) || !app_templates_safe_asset(icon->valuestring) ||
                 preview_asset(icon->valuestring)) return false;
         }
@@ -1651,9 +1652,9 @@ static unsigned collect_variants(const cJSON *doc, template_variant_t *out, unsi
     {
         const cJSON *scene=cJSON_GetObjectItem(doc,scenes[t]);
         const cJSON *icons=cJSON_GetObjectItem(cJSON_GetObjectItem(scene,"waste_calendar"),"icons");
-        const char *keys[]={"truck","inactive","mixed","recycling","green","tree"};
-        const unsigned widths[]={56,36,32,32,32,32}, heights[]={36,24,36,36,36,36};
-        for(unsigned i=0;i<6;i++) {
+        const char *keys[]={"truck","inactive","mixed","recycling","green","tree","paper","plastic_metal","glass","bio"};
+        const unsigned widths[]={56,36,32,32,32,32,32,32,32,32}, heights[]={36,24,36,36,36,36,36,36,36,36};
+        for(unsigned i=0;i<sizeof keys / sizeof keys[0];i++) {
             const char *name=str(icons,keys[i]);
             if(!name||!app_templates_safe_asset(name)||preview_asset(name)||total>=max)continue;
             bool known=false;

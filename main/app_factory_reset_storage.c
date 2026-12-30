@@ -64,6 +64,7 @@ static esp_err_t erase_sd(const char *root)
         "logs/events.log", "logs/events-prev.log",
         "waste-0.json", "waste-1.json", "waste-0.json.bak", "waste-1.json.bak", "waste-stage.tmp",
         "waste-0.meta", "waste-1.meta", "waste-0.meta.tmp", "waste-1.meta.tmp", "waste-0.meta.bak", "waste-1.meta.bak",
+        "waste-manual.cache", "waste-manual.cache.tmp", "waste-manual.cache.bak",
         "waste-0.cache", "waste-1.cache", "waste-0.cache.tmp", "waste-1.cache.tmp", "waste-0.cache.bak", "waste-1.cache.bak"
     };
     esp_err_t err = check_sd(root);

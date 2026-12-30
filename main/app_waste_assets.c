@@ -16,6 +16,7 @@
         .data_size = sizeof(waste_pixels_##name), .data = waste_pixels_##name \
     }
 #include "app_waste_icon_data.inc"
+#include "app_waste_extra_icon_data.inc"
 #undef WASTE_IMAGE
 #undef WASTE_ALIGN
 

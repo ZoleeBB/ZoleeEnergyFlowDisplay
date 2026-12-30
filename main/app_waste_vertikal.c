@@ -695,6 +695,7 @@ static bool url(unsigned year, char *out, size_t capacity)
 
 const app_waste_provider_t app_waste_vertikal = {
     .id = "vertikal",
+    .supported = APP_WASTE_LEGACY_ALL,
     .url = url,
     .extract = extract,
     .locations = locations,

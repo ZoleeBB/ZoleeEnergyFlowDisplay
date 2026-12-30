@@ -30,12 +30,23 @@ with tempfile.TemporaryDirectory(prefix='waste-calendar-') as directory:
     subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
                     '-Werror=frame-larger-than=2048', '-fsanitize=undefined', '-fno-sanitize-recover=all',
                     '-Imain', 'tests/test_waste_calendar.c', 'main/app_waste_calendar.c',
-                    'main/app_waste_vertikal.c', 'main/app_waste_cache.c', '-o', binary], cwd=ROOT, check=True)
+                    'main/app_waste_vertikal.c', 'main/app_waste_provider.c', 'main/app_waste_cache.c', '-o', binary], cwd=ROOT, check=True)
     subprocess.run([binary], check=True, timeout=20)
-    for module in ('app_waste_calendar.c', 'app_waste_vertikal.c', 'app_waste_cache.c'):
+    for module in ('app_waste_calendar.c', 'app_waste_vertikal.c', 'app_waste_provider.c', 'app_waste_cache.c'):
         subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
                         '-Werror=frame-larger-than=1024', '-Imain', '-c', 'main/' + module,
                         '-o', str(Path(directory) / (module + '.o'))], cwd=ROOT, check=True)
+with tempfile.TemporaryDirectory(prefix='waste-manual-') as directory:
+    binary = str(Path(directory) / 'test')
+    fixture = str(Path(directory) / 'browser-calendar.bin')
+    subprocess.run(['node', 'tests/test_waste_manual.js', fixture], cwd=ROOT, check=True)
+    subprocess.run(['node', 'tests/test_waste_manual_web.js'], cwd=ROOT, check=True)
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
+                    '-Werror=frame-larger-than=2048', '-fsanitize=undefined', '-fno-sanitize-recover=all',
+                    '-Imain', 'tests/test_waste_manual.c', 'main/app_waste_manual.c',
+                    'main/app_waste_calendar.c', '-o', binary], cwd=ROOT, check=True)
+    subprocess.run([binary], check=True, timeout=20)
+    subprocess.run([binary, fixture], check=True, timeout=20)
 with tempfile.TemporaryDirectory(prefix='waste-display-') as directory:
     binary = str(Path(directory) / 'test')
     subprocess.run([os.environ.get('CC', 'cc'), '-std=gnu11', '-Wall', '-Wextra', '-Werror',

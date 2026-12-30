@@ -38,27 +38,48 @@ static unsigned ordinal(app_waste_date_t date)
 
 bool app_waste_year_add(app_waste_year_t *year, unsigned month_day, uint8_t kinds)
 {
-    if (!year || month_day > 1231 || !kinds || (kinds & ~APP_WASTE_ALL)) return false;
+    if (!year || month_day > 1231 || !kinds || (kinds & ~app_waste_year_kinds(year))) return false;
     app_waste_date_t date = (uint32_t)year->year * 10000 + month_day;
     if (!app_waste_date_valid(date)) return false;
-    year->days[ordinal(date)] |= kinds;
+    unsigned day = ordinal(date) + 1;
+    if (year->first_day && (day < year->first_day || day > year->last_day)) return false;
+    year->days[day - 1] |= kinds;
     return true;
+}
+
+uint8_t app_waste_year_kinds(const app_waste_year_t *year)
+{
+    return year && year->supported ? year->supported : APP_WASTE_LEGACY_ALL;
 }
 
 bool app_waste_year_valid(const app_waste_year_t *year)
 {
     if (!year || year->year < 2000 || year->year > 9999) return false;
+    unsigned last = leap(year->year) ? 366 : 365;
+    if ((year->first_day || year->last_day) &&
+        (!year->first_day || year->first_day > year->last_day || year->last_day > last)) return false;
+    uint8_t supported = app_waste_year_kinds(year);
     for (unsigned i = 0; i < sizeof year->days; ++i) {
-        if (year->days[i] & ~APP_WASTE_ALL) return false;
+        if (year->days[i] & ~supported) return false;
+        if (year->days[i] && (i >= last || (year->first_day &&
+            (i + 1 < year->first_day || i + 1 > year->last_day)))) return false;
     }
-    return leap(year->year) || !year->days[365];
+    return true;
+}
+
+static bool covers(const app_waste_year_t *year, app_waste_date_t date)
+{
+    if (!year || year->year != date / 10000) return false;
+    if (!year->first_day) return true;
+    unsigned day = ordinal(date) + 1;
+    return day >= year->first_day && day <= year->last_day;
 }
 
 static const app_waste_year_t *year_for(const app_waste_year_t *a, const app_waste_year_t *b,
                                         app_waste_date_t date)
 {
-    if (a && a->year == date / 10000) return a;
-    if (b && b->year == date / 10000) return b;
+    if (covers(a, date)) return a;
+    if (covers(b, date)) return b;
     return NULL;
 }
 
@@ -73,6 +94,9 @@ bool app_waste_summarize(const app_waste_year_t *current, const app_waste_year_t
     memset(out, 0, sizeof *out);
     out->today = today;
     out->window_complete = true;
+    if (current) out->supported |= app_waste_year_kinds(current);
+    if (following) out->supported |= app_waste_year_kinds(following);
+    if (!out->supported) out->supported = APP_WASTE_LEGACY_ALL;
     out->today_known = year_for(current, following, today) != NULL;
     app_waste_date_t tomorrow = app_waste_date_next(today);
     out->tomorrow_known = tomorrow && year_for(current, following, tomorrow) != NULL;
