@@ -711,6 +711,7 @@ int main(void)
     app_waste_display_get(&waste);
     assert(!waste_reading&&waste.enabled&&waste.summary.active==APP_WASTE_MIXED);
     /* Ugyanazon GATT karakterisztika és töredékek, de nyolcféle maszk és v2 dátumok. */
+    waste.manual = true;
     waste.summary.supported = APP_WASTE_ALL;
     waste.summary.active = APP_WASTE_PAPER | APP_WASTE_BIO;
     waste.summary.events[0].kinds = waste.summary.active;
@@ -726,7 +727,7 @@ int main(void)
     }
     receive_waste(7, &done, NULL, NULL);
     app_waste_display_get(&waste);
-    assert(!waste_reading && waste.summary.active == (APP_WASTE_PAPER | APP_WASTE_BIO));
+    assert(!waste_reading && waste.manual && waste.summary.active == (APP_WASTE_PAPER | APP_WASTE_BIO));
     assert(waste.summary.next[4] == 20270101 && waste.summary.next[7] == 20270101);
 
     slave_reset();app_waste_display_get(&waste);

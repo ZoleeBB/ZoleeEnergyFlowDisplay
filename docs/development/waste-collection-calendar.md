@@ -1,7 +1,8 @@
 # Hulladéknaptár / Waste collection calendar
 
-A funkció a Master kijelző saját internetkapcsolatával működik, Home Assistant
-és egyéb közvetítő nélkül. Alapértelmezetten ki van kapcsolva. A 10,1″-es és a
+A VERTIKAL funkció a Master kijelző saját internetkapcsolatával működik, Home Assistant
+és egyéb közvetítő nélkül. Az Egyéni naptár teljesen helyi szerkesztésű,
+a szolgáltatói adatokhoz internet nem szükséges. Alapértelmezetten ki van kapcsolva. A 10,1″-es és a
 4B Slave hitelesített Bluetooth-kapcsolaton kapja a Master naptáradatait.
 
 ## Beállítás és használat
@@ -30,7 +31,54 @@ ismert szállítás, valamint a mai naptól számított 30 nap ismert eseményei
 A hiányos adatok nem számítanak üres napnak. Az ablak X-szel vagy a
 háttér érintésével bezárható; 30 másodperc tétlenség után automatikusan zár.
 
-## Adatforrás, frissítés és hibakezelés
+## Egyéni naptár
+
+1. A szolgáltató mezőben válaszd az **Egyéni** opciót. Nem kell települést,
+   utcát vagy körzetet megadni. A VERTIKAL korábban mentett helye megmarad,
+   ezért később vissza lehet váltani.
+2. Pipáld be azokat a hulladéktípusokat, amelyeket a saját szolgáltatód kezel.
+   A nyolc választható típus: kommunális, általános szelektív, kerti
+   zöldhulladék, fenyőfa, papír, műanyag és fém, üveg, konyhai biohulladék.
+   Legalább egy típus szükséges. Kikapcsoláskor a korábbi bejegyzések
+   nem törlődnek; újbóli bekapcsoláskor ismét megjelennek.
+3. Válassz az eszköz helyi órája szerinti tárgyév és a következő év között.
+   Mindegyik nézetben mind a tizenkét hónap látható, hétfővel kezdődő hetekkel.
+   Kattints a napra: a párbeszédablak mutatja a már rögzített eseményeket.
+   Egy művelettel egy hulladéktípust lehet hozzáadni.
+4. Ismétlés: egyszeri, heti, kétheti, háromheti, havonta azonos dátumon.
+   A heti ciklusok ugyanarra a hétköznapra esnek (7/14/21 nap);
+   a havi ismétlés a hónap ugyanolyan sorszámú napján történik.
+   Ha egy hónapban ez a nap nem létezik (pl. február 31.), az kimarad.
+   A kiválasztott nap az első, az ismétlés legkésőbb december 31-ig tart.
+   Többszörös felvétel esetén a kijelzőn egy típus csak egyszer jelenik meg.
+5. Törléskor válaszd a csak ezt az eseményt vagy a négy ciklikus opció egyikét.
+   Kizárólag az adott hulladéktípus, a kiválasztott nappal kezdődő,
+   év végéig terjedő megfelelő dátumok törlődnek.
+6. A következő év nézetében az **Előző évi ismétlések másolása** gomb
+   megerősítés után hozzáadja az előző év aktív ismétlési szabályait,
+   a már rögzített következő évi események törlése nélkül. A heti ciklus
+   fázisa az évhatáron folytatódik, a havi dátum változatlan. Az egyszeri
+   események és az egyedi törlési kivételek nem öröklődnek. A ciklikus
+   törléssel megszüntetett, már hátralevő esemény nélküli szabály nem indul újra.
+7. A **Naptár mentése** gomb egyetlen művelettel menti mindkét év és
+   a kezelt típusok módosításait. A kiválasztott, üres év tudatosan
+   menthető. A még nem mentett év ismeretlen, nem garantáltan szállításmentes.
+   Mentés nélkül kilépéskor figyelmeztet a böngésző; a módosítások újraolvasással
+   elvethetők. Másik kliens időközbeni mentése esetén a revízióellenőrzés
+   nem engedi felülírni a frissebb naptárat.
+8. Kapcsold be a funkciót, állítsd be a kijelzőket és a szállítási határidőt,
+   majd a **Beállítások mentése** gombbal mentsd a szolgáltatóválasztást.
+   Ez a művelet a meglévő beállítási eljárás szerint újraindítást kérhet.
+
+Az Egyéni naptárnál nincs napi internetes lekérés, ETag vagy hétnapos
+elavulási figyelmeztetés. Az esetleg még nem megadott következő év miatti
+lefedettségi figyelmeztetés azonban megmarad. A részletes ablak csak a
+bejelölt típusokat mutatja, az utolsó internetes ellenőrzés helyén az
+Egyéni naptár megjelölése szerepel. Évváltáskor az előre eltárolt következő
+év automatikusan a tárgyév lesz; az új következő év üres szerkesztési lapot kap.
+Új év mentésekor a korábbi, már nem szerkeszthető év helye felszabadul.
+
+## Adatforrás, frissítés és hibakezelés (VERTIKAL)
 
 A [tamasmarton/ha-hulladeknaptar](https://github.com/tamasmarton/ha-hulladeknaptar)
 (MIT) projekt dokumentálja a VERTIKAL Group által közzétett formátumot:
@@ -128,23 +176,26 @@ típusokat, amikor a Master szerint aktív a szállítási időablak (előző na
 éjféltől a szállítás napján beállított időpontig). Nincs inaktív ikon vagy
 részletes ablak; az adott Slave láthatósági kapcsolója továbbra is érvényes.
 
-## További adatforrások előkészítése
+## Az egyéni naptár tárolása
 
-A fenti nyolctípusos megjelenítőréteg és a részleges lefedettség
-szolgáltatótól független. Új, éles forrás csak akkor engedélyezhető, ha
-a konkrét, címhez kötött HTTPS-kérés és gépi válasza ellenőrizhető,
-a naptár lefedettsége meghatározható, a hibás válasz pedig nem rontja
-el a mentett naptárt. PDF, headless böngésző és köztes szerver nem része
-a megoldásnak.
+A két év egy külön, rögzített 3830 bájtos, CRC32- és revízióvédett
+`waste-manual.cache` fájlban tárolódik az SD-n. A natív, öt ismétlési
+sík és az aktív ismétlési fázisok megőrzik a többszörös rögzítéseket,
+a kikapcsolt típusokat és a másoláshoz szükséges eredeti szabályokat.
+A tényleges megjelenítéshez csak a meglévő két éves napi maszk szükséges;
+a szerkesztési adatot átmenetileg olvassuk be. Új állandó feladat vagy
+permanens szerkesztőpuffer nincs. Sikeres mentéskor az aktív Egyéni
+naptár azonnal frissül. Az SD-fájl atomi staging/backup cserét használ,
+hibás vagy csonka fájl nem írható felül automatikusan.
 
-A MOHU központi [hulladéknaptára](https://mohu.hu/hu/hulladeknaptar)
-2026. december 30-án címre keresve éves böngészős naptárt és hét
-külön típust jelenített meg. A nyers adatkérés és -válasz közvetlen
-ellenőrzése még nem sikerült; a MOHU ezért ebben az állapotban **nem
-választható adatforrás**. A meglévő éves VERTIKAL-integráció változatlanul
-használható. A MOHU adapter hozzáadásakor címellenőrzés, szolgáltatóhoz
-és teljes címhez kötött cache, valamint valódi válaszokon alapuló
-regressziós teszt szükséges.
+A hitelesített helyi `/api/waste/manual` GET/POST fix bináris keretet
+használ; a böngésző végzi a naptári szerkesztést, nincs nagy JSON-fa.
+A webes ikonokhoz a `/api/waste/icons` a már beágyazott natív képsíkokat
+küldi, így nincs második PNG-készlet a flashben. A konfigurációmentés
+továbbra is a beállításokat menti; az egyéni program külön SD-fájl,
+amelyet külön is érdemes biztonsági másolatként megőrizni.
+A szolgáltatóváltás nem törli a másik mód mentett naptárát.
+Gyári visszaállításkor az egyéni naptár és a staging/backup fájljai is törlődnek.
 
 ## Műszaki modulok és ellenőrzés
 
@@ -171,6 +222,8 @@ regressziós teszt szükséges.
   statisztikaátvitel végére: a szabad ATT-továbbítási ablakban sorra kerül.
 - `app_waste_ui.c`, `app_waste_assets.c`: közös statikus megjelenítés,
   csak bekapcsolt funkciónál aktív widgetek; részletes ablak csak érintésre.
+- `app_waste_manual.c`, `assets/web/waste-manual-model.js`: a helyi naptár
+  fix kerete, ismétlések és kétnyelvű szerkesztőmodell.
 - `app_waste_web.inc`, `assets/web/waste.js`: hitelesített webes
   konfiguráció, helylista streamelése és Slave-profil revízióellenőrzése.
 - A szolgáltatói olvasót 2027-es élő fájllal is ellenőriztük (20 település,
@@ -179,6 +232,8 @@ regressziós teszt szükséges.
   feltételezhető állandónak.
 - Natív tesztek: cutoff, több hulladéktípus, leap/évhatár, cím és körzet,
   csonka fájl, CRC, hiba utáni cache, BLE keret és Slave-profilmigráció.
+  Az egyéni naptár JS/C bájtazonos kódolása, heti/havi ismétlés, évhatár,
+  törlés, másolás és a webes explicit mentés/revízióteszt is része a csomagnak.
   Az ESP-IDF firmware-fordítás, tényleges HTTPS/SD és az összes kijelző
   vizuális/hardveres próbája külön ellenőrzendő a PR-ban. A PC-s LVGL
   regresszió a közös réteg tényleges objektumait is ellenőrzi a gyári
@@ -186,7 +241,9 @@ regressziós teszt szükséges.
 
 ## English summary
 
-The Master fetches the provider calendar directly over HTTPS, stores a
+The Master either fetches the VERTIKAL calendar directly over HTTPS or
+allows a custom two-year local calendar to be edited in the web interface.
+It stores a
 bounded verified SD cache, and publishes a compact authenticated GATT
 snapshot to Slaves. Each display has an independent visibility setting.
 A common static icon row and touch popup show tomorrow's collections and

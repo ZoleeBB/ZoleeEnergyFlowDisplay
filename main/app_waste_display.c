@@ -93,12 +93,12 @@ bool app_waste_wire_encode(const app_waste_display_t *s, uint8_t out[APP_WASTE_W
     if (!s || !out || s->summary.count > APP_WASTE_WINDOW_DAYS) return false;
     uint8_t supported = s->summary.supported ? s->summary.supported : APP_WASTE_LEGACY_ALL;
     if (s->summary.active & ~supported) return false;
-    bool extended = supported != APP_WASTE_LEGACY_ALL;
+    bool extended = s->manual || supported != APP_WASTE_LEGACY_ALL;
     memset(out, 0, APP_WASTE_WIRE_SIZE);
     out[0] = extended ? 2 : 1;
     out[1] = (s->enabled ? 1 : 0) | (s->visible ? 2 : 0) | (s->stale ? 4 : 0) |
              (s->summary.today_known ? 8 : 0) | (s->summary.tomorrow_known ? 16 : 0) |
-             (s->summary.window_complete ? 32 : 0);
+             (s->summary.window_complete ? 32 : 0) | (s->manual ? 64 : 0);
     out[2] = s->summary.active;
     out[3] = s->summary.count;
     put(out + 4, s->summary.today, 4);
@@ -136,7 +136,7 @@ bool app_waste_wire_encode(const app_waste_display_t *s, uint8_t out[APP_WASTE_W
 
 bool app_waste_wire_decode(const uint8_t *data, unsigned size, app_waste_display_t *out)
 {
-    if (!data || !out || size != APP_WASTE_WIRE_SIZE || (data[0] != 1 && data[0] != 2) || data[1] > 63 ||
+    if (!data || !out || size != APP_WASTE_WIRE_SIZE || (data[0] != 1 && data[0] != 2) || data[1] > (data[0] == 1 ? 63 : 127) ||
         data[3] > APP_WASTE_WINDOW_DAYS ||
         checksum(data, size-4) != get(data + size-4, 4) ||
         !memchr(data+96, 0, APP_WASTE_DISPLAY_NAME) || !memchr(data+192, 0, APP_WASTE_DISPLAY_NAME) ||
@@ -149,6 +149,7 @@ bool app_waste_wire_decode(const uint8_t *data, unsigned size, app_waste_display
     s.enabled = (data[1] & 1) != 0;
     s.visible = (data[1] & 2) != 0;
     s.stale = (data[1] & 4) != 0;
+    s.manual = (data[1] & 64) != 0;
     s.summary.today_known = (data[1] & 8) != 0;
     s.summary.tomorrow_known = (data[1] & 16) != 0;
     s.summary.window_complete = (data[1] & 32) != 0;

@@ -1074,7 +1074,7 @@ esp_err_t app_web_start(const app_config_t *cfg)
 
     /* Az ESP-IDF beépített HTTP szerverének indítása. */
     httpd_config_t http_cfg = HTTPD_DEFAULT_CONFIG();
-    http_cfg.max_uri_handlers = 67;
+    http_cfg.max_uri_handlers = 70;
     /* Minden nyitott kapcsolat lwIP-puffereket köt le a szűk, DMA-képes belső
      * RAM-ból; a böngésző hatot is nyit. Négy elég a felülethez, a legrégebbit
      * a szerver magától bontja, így marad keret az SD-nek és a TLS-nek. */

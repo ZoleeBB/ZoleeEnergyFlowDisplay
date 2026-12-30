@@ -58,6 +58,7 @@ idf_component_register(
         "app_moon.c"
         "app_waste_calendar.c"
         "app_waste_provider.c"
+        "app_waste_manual.c"
         "app_waste_vertikal.c"
         "app_waste_cache.c"
         "app_waste_assets.c"

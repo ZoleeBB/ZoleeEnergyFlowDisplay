@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include <stdatomic.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,7 @@
 #define WASTE_LIMIT (1024U * 1024U)
 #define WASTE_BLOCK 2048U
 #define WASTE_STAGE APP_SD_MOUNT_POINT "/waste-stage.tmp"
+#define WASTE_MANUAL_PATH APP_SD_MOUNT_POINT "/waste-manual.cache"
 
 static const char *const catalog_paths[] = {APP_SD_MOUNT_POINT "/waste-0.json", APP_SD_MOUNT_POINT "/waste-1.json"};
 static const char *const meta_paths[] = {APP_SD_MOUNT_POINT "/waste-0.meta", APP_SD_MOUNT_POINT "/waste-1.meta"};
@@ -39,6 +41,11 @@ typedef struct {
 
 static const app_waste_config_t *s_config;
 static const app_waste_provider_t *s_provider;
+static bool s_custom_mode;
+static atomic_flag s_custom_lock = ATOMIC_FLAG_INIT;
+static atomic_uint s_custom_loaded_year;
+static atomic_uint s_custom_supported = APP_WASTE_LEGACY_ALL;
+static int64_t s_custom_retry_us; /* Csak az OTA worker kezeli. */
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static app_waste_year_t s_years[2];
 static uint64_t s_sync[2];
@@ -72,11 +79,15 @@ static void publish(void)
     uint64_t now;
     app_waste_date_t date;
     unsigned minute;
-    app_waste_display_t display = {.enabled=s_config->enabled, .visible=s_config->show_master};
+    app_waste_display_t display = {.enabled=s_config->enabled, .visible=s_config->show_master, .manual=s_custom_mode};
     if (!display.enabled) { app_waste_display_clear(); return; }
-    app_waste_display_name(display.town, s_config->town);
-    app_waste_display_name(display.street, s_config->street);
-    app_waste_display_name(display.district, s_config->district);
+    if (!s_custom_mode) {
+        app_waste_display_name(display.town, s_config->town);
+        app_waste_display_name(display.street, s_config->street);
+        app_waste_display_name(display.district, s_config->district);
+    }
+    uint8_t supported = s_custom_mode ? (uint8_t)atomic_load(&s_custom_supported) :
+                        (s_provider ? s_provider->supported : APP_WASTE_LEGACY_ALL);
     if (local_now(&now, &date, &minute, NULL)) {
         app_waste_year_t *years = malloc(sizeof s_years);
         if (!years) return; /* Az előző érvényes kijelzőállapot megmarad. */
@@ -85,16 +96,18 @@ static void publish(void)
             portENTER_CRITICAL(&s_lock);
             memcpy(years, s_years, sizeof s_years);
             memcpy(sync, s_sync, sizeof sync);
+            if (s_custom_mode) supported = (uint8_t)atomic_load(&s_custom_supported);
             portEXIT_CRITICAL(&s_lock);
             app_waste_summarize(years, years+1, date, minute, s_config->cutoff_minute, &display.summary);
             unsigned slot = date / 10000 % 2;
             if (years[slot].year == date / 10000) display.last_sync = sync[slot];
             if (years[1-slot].year == date / 10000 + 1 && (!display.last_sync || sync[1-slot] < display.last_sync))
                 display.last_sync = sync[1-slot];
-            display.stale = app_waste_cache_stale(now, display.last_sync);
+            display.stale = !s_custom_mode && app_waste_cache_stale(now, display.last_sync);
             free(years);
         }
     }
+    display.summary.supported = supported;
     app_waste_display_publish(&display);
 }
 
@@ -203,6 +216,134 @@ static bool write_small(const char *path, const void *data, size_t size)
     if (!ok) unlink(stage);
     app_storage_unlock();
     return ok;
+}
+
+/* A helyi naptár külön, CRC-védett állomány. Csak bizonyítottan hiányzó
+ * fájlból lehet új naptárat létrehozni; I/O- vagy CRC-hibát nem írunk felül. */
+static app_waste_manual_result_t custom_read(unsigned year, app_waste_manual_t *data,
+                                             uint8_t *bytes)
+{
+    if (!app_storage_is_ok() || app_storage_priority_requested() || !app_storage_try_lock())
+        return APP_WASTE_MANUAL_BUSY;
+    int fd = open(WASTE_MANUAL_PATH, O_RDONLY);
+    int error = errno;
+    if (fd < 0 && error == ENOENT) {
+        fd = open(WASTE_MANUAL_PATH ".bak", O_RDONLY);
+        error = errno;
+    }
+    if (fd < 0) {
+        app_storage_unlock();
+        if (error != ENOENT) return APP_WASTE_MANUAL_STORAGE;
+        app_waste_manual_init(data, year);
+        return APP_WASTE_MANUAL_OK;
+    }
+    ssize_t n = read(fd, bytes, APP_WASTE_MANUAL_SIZE);
+    char extra;
+    bool complete = n == (ssize_t)APP_WASTE_MANUAL_SIZE && read(fd, &extra, 1) == 0;
+    close(fd);
+    app_storage_unlock();
+    if (!complete || !app_waste_manual_decode(bytes, APP_WASTE_MANUAL_SIZE, data))
+        return APP_WASTE_MANUAL_STORAGE;
+    if (data->years[0].year > year) return APP_WASTE_MANUAL_INVALID;
+    app_waste_manual_rebase(data, year);
+    return APP_WASTE_MANUAL_OK;
+}
+
+static void custom_publish_data(const app_waste_manual_t *data, unsigned year)
+{
+    if (!s_custom_mode) return;
+    /* A két kis kivonat a meglévő BLE/UI rendszerben él tovább. A nagyobb
+     * szerkesztési síkok csak a kérés idejére foglalnak memóriát. */
+    app_waste_year_t *summary = malloc(sizeof s_years);
+    if (!summary) {
+        atomic_store(&s_custom_loaded_year, 0);
+        return;
+    }
+    for (unsigned i = 0; i < 2; ++i)
+        app_waste_manual_summary_year(&data->years[i], data->supported,
+                                     &summary[data->years[i].year % 2]);
+    portENTER_CRITICAL(&s_lock);
+    memcpy(s_years, summary, sizeof s_years);
+    memset(s_sync, 0, sizeof s_sync);
+    atomic_store(&s_custom_supported, data->supported);
+    atomic_store(&s_custom_loaded_year, year);
+    portEXIT_CRITICAL(&s_lock);
+    free(summary);
+    publish();
+}
+
+static app_waste_manual_result_t custom_begin(unsigned *year)
+{
+    uint64_t now;
+    app_waste_date_t date;
+    unsigned minute;
+    if (!s_config || !local_now(&now, &date, &minute, NULL) || date / 10000 >= 9999)
+        return APP_WASTE_MANUAL_INVALID;
+    if (app_ota_operation_active() || atomic_flag_test_and_set(&s_custom_lock))
+        return APP_WASTE_MANUAL_BUSY;
+    *year = date / 10000;
+    return APP_WASTE_MANUAL_OK;
+}
+
+app_waste_manual_result_t app_waste_runtime_manual_get(uint8_t *bytes, size_t size)
+{
+    if (!bytes || size != APP_WASTE_MANUAL_SIZE) return APP_WASTE_MANUAL_INVALID;
+    unsigned year;
+    app_waste_manual_result_t result = custom_begin(&year);
+    if (result != APP_WASTE_MANUAL_OK) return result;
+    app_waste_manual_t *data = malloc(sizeof *data);
+    result = data ? custom_read(year, data, bytes) : APP_WASTE_MANUAL_BUSY;
+    if (result == APP_WASTE_MANUAL_OK && !app_waste_manual_encode(data, bytes, size))
+        result = APP_WASTE_MANUAL_STORAGE;
+    free(data);
+    atomic_flag_clear(&s_custom_lock);
+    return result;
+}
+
+app_waste_manual_result_t app_waste_runtime_manual_save(const uint8_t *bytes, size_t size,
+                                                       uint32_t *revision)
+{
+    if (!bytes || !revision || size != APP_WASTE_MANUAL_SIZE) return APP_WASTE_MANUAL_INVALID;
+    unsigned year;
+    app_waste_manual_result_t result = custom_begin(&year);
+    if (result != APP_WASTE_MANUAL_OK) return result;
+    app_waste_manual_t *data = malloc(sizeof *data);
+    uint8_t *scratch = malloc(APP_WASTE_MANUAL_SIZE);
+    result = data && scratch ? custom_read(year, data, scratch) : APP_WASTE_MANUAL_BUSY;
+    if (result == APP_WASTE_MANUAL_OK) {
+        uint32_t previous = data->revision;
+        if (!app_waste_manual_decode(bytes, size, data))
+            result = APP_WASTE_MANUAL_INVALID;
+        else if (data->years[0].year != year || previous != data->revision || previous == UINT32_MAX)
+            result = APP_WASTE_MANUAL_CONFLICT;
+        else {
+            data->revision = previous + 1U;
+            if (!app_waste_manual_encode(data, scratch, APP_WASTE_MANUAL_SIZE) ||
+                app_storage_priority_requested() ||
+                !write_small(WASTE_MANUAL_PATH, scratch, APP_WASTE_MANUAL_SIZE)) {
+                result = APP_WASTE_MANUAL_STORAGE;
+            } else {
+                *revision = data->revision;
+                custom_publish_data(data, year);
+            }
+        }
+    }
+    free(scratch);
+    free(data);
+    atomic_flag_clear(&s_custom_lock);
+    return result;
+}
+
+static void custom_reload(unsigned year)
+{
+    if (atomic_flag_test_and_set(&s_custom_lock)) return;
+    app_waste_manual_t *data = malloc(sizeof *data);
+    uint8_t *bytes = malloc(APP_WASTE_MANUAL_SIZE);
+    if (data && bytes && custom_read(year, data, bytes) == APP_WASTE_MANUAL_OK)
+        custom_publish_data(data, year);
+    free(bytes);
+    free(data);
+    atomic_flag_clear(&s_custom_lock);
 }
 
 static bool metadata(unsigned year, validator_t *out)
@@ -379,6 +520,13 @@ static void worker(void *argument)
     bool manual = atomic_exchange(&s_manual, false);
     if (!local_now(&now,&date,&minute,&month)) goto done;
     unsigned year = date/10000;
+    if (s_custom_mode) {
+        if (s_config->enabled && year < 9999 && !app_ota_operation_active()) {
+            s_custom_retry_us = esp_timer_get_time() + 60000000LL;
+            custom_reload(year);
+        }
+        goto done;
+    }
     if (!atomic_load(&s_loaded) && app_storage_is_ok() && !app_storage_priority_requested()) {
         cache_load(year);
         cache_load(year+1);
@@ -411,8 +559,9 @@ static bool schedule(void)
 void app_waste_runtime_init(const app_config_t *config)
 {
     if (!config || config->data_recept_mode == APP_DATA_SLAVE) return;
-    s_provider = app_waste_provider_find(config->waste.provider);
-    if (!s_provider) return;
+    s_custom_mode = !strcmp(config->waste.provider, "custom");
+    s_provider = s_custom_mode ? NULL : app_waste_provider_find(config->waste.provider);
+    if (!s_custom_mode && !s_provider) return;
     s_config = &config->waste;
     publish();
 }
@@ -429,6 +578,13 @@ void app_waste_runtime_tick(void)
         s_refresh_minute = minute;
         publish();
     }
+    if (s_custom_mode) {
+        if (s_config->enabled && day / 10000 < 9999 &&
+            atomic_load(&s_custom_loaded_year) != day / 10000 &&
+            esp_timer_get_time() >= s_custom_retry_us && app_storage_is_ok() && !app_ota_operation_active())
+            (void)schedule();
+        return;
+    }
     if (atomic_load(&s_manual) || (s_config->enabled && !atomic_load(&s_loaded) && app_storage_is_ok())) { (void)schedule(); return; }
     if (!s_config->enabled || !app_wifi_is_connected() || !app_storage_is_ok()) return;
     app_waste_refresh_state_t state;
@@ -442,7 +598,7 @@ void app_waste_runtime_tick(void)
 
 bool app_waste_runtime_request(void)
 {
-    if (!s_config || !app_storage_is_ok() || app_ota_operation_active() || !app_wifi_is_connected()) return false;
+    if (!s_config || s_custom_mode || !app_storage_is_ok() || app_ota_operation_active() || !app_wifi_is_connected()) return false;
     atomic_store(&s_manual,true);
     (void)schedule();
     return true; /* Elfogadva; foglalt worker esetén a következő tick ütemezi. */
@@ -457,7 +613,7 @@ bool app_waste_runtime_busy(void) { return atomic_load(&s_pending) || atomic_loa
 
 unsigned app_waste_runtime_catalog_year(void)
 {
-    if (!s_provider) return 0;
+    if (!s_config) return 0;
     uint64_t now; app_waste_date_t day; unsigned minute;
     if (!local_now(&now,&day,&minute,NULL)) return 0;
     unsigned year = day/10000;
@@ -482,7 +638,8 @@ app_waste_result_t app_waste_runtime_locations(app_waste_location_level_t level,
     reader_t reader;
     app_waste_result_t result = APP_WASTE_IO_ERROR;
     if (reader_open(&reader,catalog_paths[year%2])) {
-        result = s_provider->locations((app_waste_reader_t){reader_read,reader_rewind,&reader},
+        const app_waste_provider_t *provider = s_provider ? s_provider : &app_waste_vertikal;
+        result = provider->locations((app_waste_reader_t){reader_read,reader_rewind,&reader},
                                              year,level,place,emit,context);
         reader_close(&reader);
     }

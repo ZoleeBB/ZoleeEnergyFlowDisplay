@@ -116,8 +116,11 @@ static void open_popup(lv_event_t *event)
     lv_obj_add_event_cb(body,touched,LV_EVENT_PRESSING,NULL);
     lv_obj_add_event_cb(body,touched,LV_EVENT_SCROLL,NULL);
     char place[3*APP_WASTE_DISPLAY_NAME+12];
-    snprintf(place,sizeof place,"%s%s%s%s%s",s.town,s.street[0]?" · ":"",s.street,
-             s.district[0]?" · ":"",s.district);
+    if (s.manual)
+        snprintf(place, sizeof place, "%s", tr("Egyéni naptár", "Custom calendar"));
+    else
+        snprintf(place,sizeof place,"%s%s%s%s%s",s.town,s.street[0]?" · ":"",s.street,
+                 s.district[0]?" · ":"",s.district);
     lv_obj_t *p=label(body,place,6,0,pw-55,false,ink);
     lv_obj_update_layout(p);
     int y=lv_obj_get_height(p)+12;
@@ -129,15 +132,17 @@ static void open_popup(lv_event_t *event)
             6,y,pw-55,false,ui.night?0xFFC260:0x9E4300);
         lv_obj_update_layout(p);y+=lv_obj_get_height(p)+12;
     }
-    char sync[96],stamp[32]="—";
-    time_t when=(time_t)s.last_sync;struct tm tm_value;
+    if (!s.manual) {
+        char sync[96],stamp[32]="—";
+        time_t when=(time_t)s.last_sync;struct tm tm_value;
 #ifdef _WIN32
-    if(s.last_sync&&localtime_s(&tm_value,&when)==0)strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
+        if(s.last_sync&&localtime_s(&tm_value,&when)==0)strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
 #else
-    if(s.last_sync&&localtime_r(&when,&tm_value))strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
+        if(s.last_sync&&localtime_r(&when,&tm_value))strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
 #endif
-    snprintf(sync,sizeof sync,"%s %s",tr("Utolsó ellenőrzés:","Last check:"),stamp);
-    label(body,sync,6,y,pw-55,false,ink);y+=36;
+        snprintf(sync,sizeof sync,"%s %s",tr("Utolsó ellenőrzés:","Last check:"),stamp);
+        label(body,sync,6,y,pw-55,false,ink);y+=36;
+    }
     label(body,tr("Következő szállítás típusonként","Next collection by type"),6,y,pw-55,true,ink);y+=42;
     uint8_t supported = s.summary.supported ? s.summary.supported : APP_WASTE_LEGACY_ALL;
     for(unsigned i=0;i<APP_WASTE_KIND_COUNT;i++){

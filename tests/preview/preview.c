@@ -516,7 +516,36 @@ static __attribute__((noinline)) void test_waste_overlay(void)
         assert_waste_popup_layout(false);
         app_waste_ui_close();
         assert(lv_obj_get_child_count(s_screen) == screen_children);
-        puts("PASS: native waste popup artwork, no overlap, 30-day scrolling, empty calendar and idle redraw");
+        /* Az egyéni mód csak a szolgáltató által kezelt típusokat mutatja,
+         * és nem jelez hálózati ellenőrzési időpontot. */
+        waste.manual = true;
+        waste.summary.supported = APP_WASTE_PAPER | APP_WASTE_BIO;
+        waste.summary.active = waste.summary.supported;
+        waste.summary.window_complete = true;
+        waste.summary.count = 1;
+        memset(waste.summary.next, 0, sizeof waste.summary.next);
+        waste.summary.next[4] = waste.summary.next[7] = 20270101;
+        waste.summary.events[0].date = 20270101;
+        waste.summary.events[0].kinds = waste.summary.supported;
+        app_waste_display_publish(&waste);
+        app_waste_ui_update(true);
+        lv_obj_send_event(row, LV_EVENT_CLICKED, NULL);
+        body = assert_waste_popup_layout(false);
+        bool custom = false, paper = false, bio = false;
+        for (uint32_t i = 0; i < lv_obj_get_child_count(body); ++i) {
+            lv_obj_t *child = lv_obj_get_child(body, i);
+            if (!lv_obj_check_type(child, &lv_label_class)) continue;
+            const char *line = lv_label_get_text(child);
+            custom |= strstr(line, "Egyéni naptár") != NULL || strstr(line, "Custom calendar") != NULL;
+            paper |= strstr(line, "Papír:") != NULL || strstr(line, "Paper:") != NULL;
+            bio |= strstr(line, "Konyhai biohulladék:") != NULL || strstr(line, "Kitchen biowaste:") != NULL;
+            assert(!strstr(line, "Kommunális") && !strstr(line, "Mixed waste"));
+            assert(!strstr(line, "Utolsó ellenőrzés") && !strstr(line, "Last check"));
+        }
+        assert(custom && paper && bio);
+        app_waste_ui_close();
+        assert(lv_obj_get_child_count(s_screen) == screen_children);
+        puts("PASS: native waste popup artwork, no overlap, 30-day scrolling, empty calendar, custom type filtering and idle redraw");
     }
     waste.summary.active=0;app_waste_display_publish(&waste);app_waste_ui_update(true);
     assert(lv_image_get_src(lv_obj_get_child(row,0))==&app_waste_icon_inactive);

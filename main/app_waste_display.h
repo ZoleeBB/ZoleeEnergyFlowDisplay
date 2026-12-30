@@ -5,7 +5,7 @@
 #define APP_WASTE_WIRE_SIZE 392U
 
 typedef struct {
-    bool enabled, visible, stale;
+    bool enabled, visible, stale, manual;
     uint64_t last_sync;
     app_waste_summary_t summary;
     char town[APP_WASTE_DISPLAY_NAME], street[APP_WASTE_DISPLAY_NAME], district[APP_WASTE_DISPLAY_NAME];
