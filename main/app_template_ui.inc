@@ -821,7 +821,6 @@ static void template_status_front(void)
         lv_obj_move_foreground(node->obj);
     }
 }
-#ifndef APP_TEMPLATE_DESKTOP
 /* A közös ikonréteg a régi SD-csomagokban is működik. Az új témák megadhatnak
  * saját pozíciót és egyenként tetszőleges PNG-t. */
 static void template_waste_bind(bool night)
@@ -841,12 +840,12 @@ static void template_waste_bind(bool night)
     const cJSON *scene=cJSON_GetObjectItem(template_view.document,night?"dark":"light");
     const cJSON *waste=cJSON_GetObjectItemCaseSensitive(scene,"waste_calendar");
     if(waste){x=tn(waste,"x",x);y=tn(waste,"y",y);subtitle=ts(waste,"replace_label");}
-    lv_obj_t *replace=NULL;
+    lv_obj_t *replace=NULL,*shadow=NULL;
     if(subtitle&&*subtitle)
         for(unsigned i=0;i<template_node_count;i++)
             if(!strcmp(ts(template_nodes[i].spec,"type"),"label") &&
                !strcmp(ts(template_nodes[i].spec,"text"),subtitle)){
-                replace=template_nodes[i].obj;break;
+                replace=template_nodes[i].obj;shadow=template_nodes[i].detail;break;
             }
     const char *keys[]={"truck","inactive","mixed","recycling","green","tree"};
     const unsigned widths[]={56,36,32,32,32,32}, heights[]={36,24,36,36,36,36};
@@ -856,9 +855,8 @@ static void template_waste_bind(bool night)
         const char *file=ts(icons,keys[i]);
         if(file&&*file)overrides[i]=template_find_image(file,widths[i],heights[i]);
     }
-    app_waste_ui_bind(s_dash,s_screen,x,y,night,!strcmp(s_cfg.project.language,"hu"),overrides,replace);
+    app_waste_ui_bind(s_dash,s_screen,x,y,night,!strcmp(s_cfg.project.language,"hu"),overrides,replace,shadow);
 }
-#endif
 
 static void template_build(bool night){
     int64_t build_started=esp_timer_get_time();
@@ -1115,6 +1113,7 @@ static void template_build(bool night){
     s_sd_warn=lbl(s_dash,tr("SD-kártya hiba","SD card error"),20,776,APP_FONT_12,ORANGE);
     lv_obj_add_flag(s_sd_warn,LV_OBJ_FLAG_HIDDEN);
     if (s_cfg.data_recept_mode == APP_DATA_LOXONE) home_bind_hotspot(s_dash, scene);
+    template_waste_bind(night);
     s_dash_created=true;s_view=VIEW_DASHBOARD;
     /*
      * A sok nagy PNG-vel és négy animált energiaúttal rajzolt gyári

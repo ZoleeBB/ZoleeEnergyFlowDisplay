@@ -2,7 +2,9 @@
 #include "app_waste_ui.h"
 #include "app_waste_assets.h"
 #include "app_waste_display.h"
+#ifndef APP_WASTE_DESKTOP
 #include "esp_timer.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -15,7 +17,7 @@ static const lv_image_dsc_t *const defaults[] = {
     &app_waste_icon_recycling, &app_waste_icon_green, &app_waste_icon_tree
 };
 static struct {
-    lv_obj_t *parent, *screen, *subtitle, *row, *images[5], *popup, *warning;
+    lv_obj_t *parent, *screen, *subtitle, *subtitle_shadow, *row, *images[5], *popup, *warning;
     const lv_image_dsc_t *icons[APP_WASTE_UI_ICONS];
     int x,y;
     bool night,hu,shown,warned;
@@ -23,6 +25,14 @@ static struct {
     int64_t touched;
 } ui;
 
+static int64_t now_us(void)
+{
+#ifdef APP_WASTE_DESKTOP
+    return (int64_t)lv_tick_get()*1000;
+#else
+    return esp_timer_get_time();
+#endif
+}
 static const char *tr(const char *hu, const char *en) {return ui.hu ? hu : en;}
 static const char *kind(unsigned i)
 {
@@ -70,7 +80,7 @@ void app_waste_ui_close(void)
 }
 static void touched(lv_event_t *event)
 {
-    ui.touched=esp_timer_get_time();
+    ui.touched=now_us();
     if(lv_event_get_code(event)==LV_EVENT_CLICKED && lv_event_get_user_data(event)) app_waste_ui_close();
 }
 static void open_popup(lv_event_t *event)
@@ -83,7 +93,7 @@ static void open_popup(lv_event_t *event)
     int w=lv_obj_get_width(ui.screen),h=lv_obj_get_height(ui.screen);
     int pw=w>900?820:w-60,ph=h-100;
     uint32_t ink=ui.night?0xF1F7FF:0x162E48,bg=ui.night?0x182F4C:0xFFFFFF;
-    ui.touched=esp_timer_get_time();
+    ui.touched=now_us();
     ui.popup=shape(ui.screen,0,0,w,h,0x041329,LV_OPA_60);
     lv_obj_add_flag(ui.popup,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(ui.popup,touched,LV_EVENT_CLICKED,&ui);
@@ -118,7 +128,11 @@ static void open_popup(lv_event_t *event)
     }
     char sync[96],stamp[32]="—";
     time_t when=(time_t)s.last_sync;struct tm tm_value;
+#ifdef _WIN32
+    if(s.last_sync&&localtime_s(&tm_value,&when)==0)strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
+#else
     if(s.last_sync&&localtime_r(&when,&tm_value))strftime(stamp,sizeof stamp,"%Y.%m.%d. %H:%M",&tm_value);
+#endif
     snprintf(sync,sizeof sync,"%s %s",tr("Utolsó ellenőrzés:","Last check:"),stamp);
     label(body,sync,6,y,pw-55,false,ink);y+=36;
     label(body,tr("Következő szállítás típusonként","Next collection by type"),6,y,pw-55,true,ink);y+=42;
@@ -157,9 +171,9 @@ static void open_popup(lv_event_t *event)
 }
 
 void app_waste_ui_bind(lv_obj_t *parent,lv_obj_t *screen,int x,int y,bool night,bool hu,
-                       const lv_image_dsc_t *const overrides[APP_WASTE_UI_ICONS],lv_obj_t *subtitle)
+                       const lv_image_dsc_t *const overrides[APP_WASTE_UI_ICONS],lv_obj_t *subtitle,lv_obj_t *subtitle_shadow)
 {
-    ui.parent=parent;ui.screen=screen;ui.x=x;ui.y=y;ui.night=night;ui.hu=hu;ui.subtitle=subtitle;
+    ui.parent=parent;ui.screen=screen;ui.x=x;ui.y=y;ui.night=night;ui.hu=hu;ui.subtitle=subtitle;ui.subtitle_shadow=subtitle_shadow;
     for(unsigned i=0;i<APP_WASTE_UI_ICONS;i++)ui.icons[i]=overrides&&overrides[i]?overrides[i]:defaults[i];
     if(overrides&&overrides[0]&&!overrides[1])ui.icons[1]=overrides[0];
     ui.active=UINT32_MAX;
@@ -169,10 +183,11 @@ void app_waste_ui_update(bool allowed)
     if(!ui.parent)return;
     app_waste_display_t s;app_waste_display_get(&s);
     bool show=allowed&&s.enabled&&s.visible;
-    if(ui.popup&&(!show||esp_timer_get_time()-ui.touched>=30000000))app_waste_ui_close();
+    if(ui.popup&&(!show||now_us()-ui.touched>=30000000))app_waste_ui_close();
     if(!show){
         if(ui.row){lv_obj_delete(ui.row);ui.row=NULL;ui.warning=NULL;memset(ui.images,0,sizeof ui.images);}
         if(ui.shown&&ui.subtitle)lv_obj_remove_flag(ui.subtitle,LV_OBJ_FLAG_HIDDEN);
+        if(ui.shown&&ui.subtitle_shadow)lv_obj_remove_flag(ui.subtitle_shadow,LV_OBJ_FLAG_HIDDEN);
         ui.shown=false;ui.active=UINT32_MAX;return;
     }
     if(!ui.row){
@@ -181,6 +196,7 @@ void app_waste_ui_update(bool allowed)
         lv_obj_add_event_cb(ui.row,open_popup,LV_EVENT_CLICKED,NULL);
         for(unsigned i=0;i<5;i++)ui.images[i]=lv_image_create(ui.row);
         if(ui.subtitle)lv_obj_add_flag(ui.subtitle,LV_OBJ_FLAG_HIDDEN);
+        if(ui.subtitle_shadow)lv_obj_add_flag(ui.subtitle_shadow,LV_OBJ_FLAG_HIDDEN);
         ui.warning=shape(ui.row,0,0,8,8,0xF9A825,LV_OPA_COVER);
         lv_obj_set_style_radius(ui.warning,4,0);
         lv_obj_remove_flag(ui.warning,LV_OBJ_FLAG_CLICKABLE);

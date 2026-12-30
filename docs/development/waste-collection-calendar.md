@@ -126,7 +126,9 @@ A Rendszer és a 4B saját UI-ja a központi képeket használja.
 - Natív tesztek: cutoff, több hulladéktípus, leap/évhatár, cím és körzet,
   csonka fájl, CRC, hiba utáni cache, BLE keret és Slave-profilmigráció.
   Az ESP-IDF firmware-fordítás, tényleges HTTPS/SD és az összes kijelző
-  vizuális/hardveres próbája külön ellenőrzendő a PR-ban.
+  vizuális/hardveres próbája külön ellenőrzendő a PR-ban. A PC-s LVGL
+  regresszió a közös réteg tényleges objektumait is ellenőrzi a gyári
+  témákon és a 4B szimulátoron (aktív/inaktív, megnyitás, bezárás, törlés).
 
 ## English summary
 

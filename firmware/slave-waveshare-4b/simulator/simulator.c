@@ -1,6 +1,8 @@
 /* A valódi 720×720 nézet és BLE kodek. Csak a rádió, óra és érintő hardver demó. */
 #include "slave_4b_ui.h"
 #include "app_ble_protocol.h"
+#include "app_waste_display.h"
+#include "app_waste_assets.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -297,6 +299,31 @@ static int self_test(void)
     sample = decoded;
     step(0);
     CHECK(save("slave-4b-day.ppm") == 0);
+    /* A tényleges közös hulladékréteg nem módosítja a kikapcsolt nézetet. */
+    lv_obj_t *waste_screen=lv_screen_active();
+    unsigned base_children=lv_obj_get_child_count(waste_screen);
+    app_waste_display_t waste={.enabled=true,.visible=true,.summary={.today=20261231,
+        .today_known=true,.tomorrow_known=true,.window_complete=true,
+        .active=APP_WASTE_MIXED|APP_WASTE_RECYCLING,.count=1,
+        .events={{20270101,APP_WASTE_MIXED|APP_WASTE_RECYCLING}}}};
+    app_waste_display_name(waste.town,"Gödöllő");
+    app_waste_display_publish(&waste);step(0);
+    CHECK(lv_obj_get_child_count(waste_screen)==base_children+1);
+    lv_obj_t *waste_row=lv_obj_get_child(waste_screen,-1);
+    CHECK(lv_obj_get_x(waste_row)==26 && lv_obj_get_y(waste_row)==58);
+    CHECK(lv_image_get_src(lv_obj_get_child(waste_row,0))==&app_waste_icon_truck);
+    CHECK(!lv_obj_has_flag(lv_obj_get_child(waste_row,1),LV_OBJ_FLAG_HIDDEN));
+    CHECK(!lv_obj_has_flag(lv_obj_get_child(waste_row,2),LV_OBJ_FLAG_HIDDEN));
+    lv_obj_send_event(waste_row,LV_EVENT_CLICKED,NULL);
+    step(0);
+    CHECK(lv_obj_get_child_count(waste_screen)==base_children+2);
+    step(30001);
+    CHECK(lv_obj_get_child_count(waste_screen)==base_children+1);
+    waste.summary.active=0;app_waste_display_publish(&waste);step(0);
+    CHECK(lv_image_get_src(lv_obj_get_child(waste_row,0))==&app_waste_icon_inactive);
+    app_waste_display_clear();step(0);
+    CHECK(lv_obj_get_child_count(waste_screen)==base_children);
+
     /* A tényleges LVGL körök helye és mérete mindkét váltási irányban állandó. */
     lv_obj_t *rings[4];
     lv_area_t ring_areas[4];

@@ -7,6 +7,8 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include "../../main/app_ui.c"
+#include "app_waste_display.h"
+#include "app_waste_assets.h"
 #include "../../simulator/home_fixture.h"
 #include "../../simulator/battery_fixture.h"
 #include "src/draw/lv_draw_vector_private.h"
@@ -378,6 +380,32 @@ static void test_solar_battery_route(void){
 }
 
 /* A valódi LVGL objektumokon ellenőrzött Nap pálya finomítások. */
+static void test_waste_overlay(void)
+{
+    unsigned children=lv_obj_get_child_count(s_dash);
+    unsigned screen_children=lv_obj_get_child_count(s_screen);
+    app_waste_display_t waste={.enabled=true,.visible=true,.summary={.today=20261231,
+        .today_known=true,.tomorrow_known=true,.window_complete=true,
+        .active=APP_WASTE_MIXED|APP_WASTE_TREE,.count=1,
+        .events={{20270101,APP_WASTE_MIXED|APP_WASTE_TREE}}}};
+    app_waste_display_name(waste.town,"Gödöllő");
+    app_waste_display_publish(&waste);app_waste_ui_update(true);lv_obj_update_layout(s_dash);
+    assert(lv_obj_get_child_count(s_dash)==children+1);
+    lv_obj_t *row=lv_obj_get_child(s_dash,-1);
+    assert(lv_obj_get_y(row)>=0 && lv_obj_get_y(row)<100);
+    assert(lv_image_get_src(lv_obj_get_child(row,0))==&app_waste_icon_truck);
+    assert(!lv_obj_has_flag(lv_obj_get_child(row,1),LV_OBJ_FLAG_HIDDEN));
+    assert(!lv_obj_has_flag(lv_obj_get_child(row,4),LV_OBJ_FLAG_HIDDEN));
+    lv_obj_send_event(row,LV_EVENT_CLICKED,NULL);
+    assert(lv_obj_get_child_count(s_screen)==screen_children+1);
+    app_waste_ui_close();
+    assert(lv_obj_get_child_count(s_screen)==screen_children);
+    waste.summary.active=0;app_waste_display_publish(&waste);app_waste_ui_update(true);
+    assert(lv_image_get_src(lv_obj_get_child(row,0))==&app_waste_icon_inactive);
+    app_waste_display_clear();app_waste_ui_update(true);
+    assert(lv_obj_get_child_count(s_dash)==children);
+}
+
 static void test_theme_readability(void){
     const char *id=template_view.id;
     if(!strcmp(id,"02-energy-paths")){
@@ -3606,6 +3634,7 @@ int main(void)
                 if(!strcmp(template_view.id,"06-energy-orbit"))expected_bg=night?0x1B263C:0xE8EEF7;
                 if(!strcmp(template_view.id,"08-statistics"))expected_bg=night?0x1B2B38:0xE8F2EE;
                 assert(lv_color_eq(lv_obj_get_style_bg_color(s_screen,0),c(expected_bg)));
+                test_waste_overlay();
                 test_humidity_ui(&sample);test_weather_visibility(&sample);test_template_weather(&sample);test_template_motion();test_template_indicators(&sample);test_flow_rendering();test_solar_battery_route();test_legacy_solar_battery_route();test_theme_readability();test_calm_dashboard(&sample);test_orbit_dashboard(&sample);test_template_grid_restored(&sample);test_solar_status(&sample);test_solar_comparison_colors(&sample);test_solar_dashboard(&sample);test_solar_sunset(&sample);test_solar_mode_transitions(rt,&sample);
                 if (!strcmp(list[i].id, "03-instruments")) {
                     app_energy_sample_t wide = sample;
@@ -3860,6 +3889,7 @@ int main(void)
         builtin_sample.night_mode=night;builtin_sample.power_pv_kw=night?0:7;
         builtin_sample.has_sun_radiation=!night;
         build_dashboard(night);s_last_night=night;update(&builtin_sample,&fixture);
+        test_waste_overlay();
         save_frame(night?"builtin-dark":"builtin-light");
         builtin_sample.status = 5;
         update(&builtin_sample, &fixture);

@@ -19,6 +19,8 @@ file(GLOB assets "${board}/assets/*.png" "${APP_ROOT}/main/assets/png/*.png")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${assets} "${board}/tools/assets.py")
 add_executable(zolee_slave_4b_simulator simulator.c "${board}/ui/slave_4b_ui.c"
     "${CMAKE_CURRENT_BINARY_DIR}/slave_4b_assets.c"
+    "${APP_ROOT}/main/app_waste_display.c" "${APP_ROOT}/main/app_waste_calendar.c"
+    "${APP_ROOT}/main/app_waste_assets.c" "${APP_ROOT}/main/app_waste_ui.c"
     "${APP_ROOT}/main/app_ble_protocol.c"
     "${APP_ROOT}/main/app_slave_display.c"
     "${APP_ROOT}/main/app_slave_display_input.c"
@@ -29,6 +31,7 @@ add_executable(zolee_slave_4b_simulator simulator.c "${board}/ui/slave_4b_ui.c"
     "${APP_ROOT}/main/fonts/app_font_34.c")
 target_include_directories(zolee_slave_4b_simulator PRIVATE "${board}/ui" "${APP_ROOT}/main"
     "${APP_ROOT}/tests/stubs")
+target_compile_definitions(zolee_slave_4b_simulator PRIVATE APP_WASTE_DESKTOP)
 target_link_libraries(zolee_slave_4b_simulator PRIVATE lvgl)
 if(WIN32)
     target_link_libraries(zolee_slave_4b_simulator PRIVATE user32 gdi32)

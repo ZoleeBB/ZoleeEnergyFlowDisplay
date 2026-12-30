@@ -1,8 +1,15 @@
 #include "app_waste_display.h"
 #include <string.h>
+#ifdef APP_WASTE_DESKTOP
+/* A szimulátor egyetlen LVGL-szála kezeli a tesztállapotot. */
+#define WASTE_LOCK() ((void)0)
+#define WASTE_UNLOCK() ((void)0)
+#else
 #include "freertos/FreeRTOS.h"
-
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
+#define WASTE_LOCK() portENTER_CRITICAL(&s_lock)
+#define WASTE_UNLOCK() portEXIT_CRITICAL(&s_lock)
+#endif
 static app_waste_display_t s_display;
 
 void app_waste_display_name(char out[APP_WASTE_DISPLAY_NAME], const char *name)
@@ -20,24 +27,24 @@ void app_waste_display_name(char out[APP_WASTE_DISPLAY_NAME], const char *name)
 void app_waste_display_publish(const app_waste_display_t *snapshot)
 {
     if (!snapshot) return;
-    portENTER_CRITICAL(&s_lock);
+    WASTE_LOCK();
     s_display = *snapshot;
-    portEXIT_CRITICAL(&s_lock);
+    WASTE_UNLOCK();
 }
 
 void app_waste_display_get(app_waste_display_t *snapshot)
 {
     if (!snapshot) return;
-    portENTER_CRITICAL(&s_lock);
+    WASTE_LOCK();
     *snapshot = s_display;
-    portEXIT_CRITICAL(&s_lock);
+    WASTE_UNLOCK();
 }
 
 void app_waste_display_clear(void)
 {
-    portENTER_CRITICAL(&s_lock);
+    WASTE_LOCK();
     memset(&s_display, 0, sizeof s_display);
-    portEXIT_CRITICAL(&s_lock);
+    WASTE_UNLOCK();
 }
 
 static void put(uint8_t *p, uint64_t value, unsigned n)

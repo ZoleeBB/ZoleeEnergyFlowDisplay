@@ -563,7 +563,7 @@ void slave_4b_ui_create(lv_obj_t *screen)
     lv_obj_t *diagnostics_button = box(root, 590, 0, 130, 78);
     lv_obj_add_flag(diagnostics_button, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(diagnostics_button, diagnostics_toggle, LV_EVENT_CLICKED, NULL);
-    app_waste_ui_bind(root,root,26,58,false,true,NULL,NULL);
+    app_waste_ui_bind(root,root,26,58,false,true,NULL,NULL,NULL);
     summary_create();
     diagnostics_create();
     layout(false);
