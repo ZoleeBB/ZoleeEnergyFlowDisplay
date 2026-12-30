@@ -23,6 +23,7 @@ keverednek a használati útmutatókkal: lásd a [történeti gyűjteményt](../
 - [Windows szimulátor](../simulator.md)
 - [Fejlesztői ellenőrzés – parancsok, megjelenítés és memóriakezelés](../developer-checks.md)
 - [Memória- és képfrissítési optimalizálás](../performance.md)
+- [Hulladéknaptár – fejlesztés alatt, adatmodell és szolgáltatói alapok](waste-collection-calendar.md)
 - [Világításvezérlés – veremvédelem, fordítási javítás és ellenőrzési korlátok](../lighting-stack-validation.md)
 - [IRC termosztát – konfiguráció, protokoll, közös állapottár és ellenőrzés](../irc-controller.md#konfiguráció-és-protokoll)
 - [Redőnyvezérlés – támogatott blokkok, natív parancsok, közös állapottár és ellenőrzés](../shading-controller.md#konfiguráció-és-protokoll)
