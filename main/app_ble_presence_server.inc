@@ -17,8 +17,6 @@ static bool presence_identity(uint16_t connection, app_slave_identity_t *identit
 
 static void presence_register_peers(void)
 {
-    if (s_config.data_recept_mode != APP_DATA_LOXONE && s_config.data_recept_mode != APP_DATA_INVERTER)
-        return;
     for (unsigned i = 0; i < CONFIG_BT_NIMBLE_MAX_CONNECTIONS; ++i)
     {
         app_slave_identity_t identity;
@@ -58,7 +56,8 @@ static int read_presence(uint16_t conn, uint16_t attr,
             .used = true, .identity = identity, .revision = 1,
             .profile = {.name = "Slave", .timeout_seconds = 30},
         };
-        if (!app_slave_presence_encode(&disabled, ++peer->presence_sequence, false, false,
+        if (!app_slave_presence_encode(&disabled, ++peer->presence_sequence, false,
+                                       app_slave_presence_service_ota_requested(),
                                        esp_timer_get_time(), data))
             return BLE_ATT_ERR_UNLIKELY;
     }

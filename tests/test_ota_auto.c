@@ -165,6 +165,13 @@ void nvs_close(nvs_handle_t handle) { (void)handle; }
 
 static esp_ota_img_states_t running_state;
 
+static bool remote_pending;
+bool app_slave_presence_service_take_ota_request(void)
+{
+    bool pending = remote_pending;
+    remote_pending = false;
+    return pending;
+}
 #include "../main/app_ota_auto.c"
 void app_waste_runtime_tick(void) {}
 bool app_waste_runtime_poll_needed(void) { return false; }
@@ -346,7 +353,7 @@ esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_de
 esp_err_t esp_ota_begin(const esp_partition_t *p, size_t n, esp_ota_handle_t *h)
 {
     (void)p;
-    assert(n == sizeof(image));
+    assert(n == OTA_WITH_SEQUENTIAL_WRITES);
     begins++;
     if (fail_begin)
         return ESP_FAIL;
@@ -827,8 +834,22 @@ int main(void)
     assert(app_ota_try_begin_operation());
     assert(app_ota_request_auto_update() == ESP_ERR_INVALID_STATE);
     app_ota_end_operation();
-    assert(app_ota_request_auto_update() == ESP_OK);
-    assert(!requests && !begins); /* A HTTP kérés nem végzi el az OTA-t. */
+    /* A két Slave közös belépési pontja Wi-Fi vagy másik OTA hiányánál
+     * megőrzi a kérést, majd pontosan egyszer sorba állítja. */
+    remote_pending = true;
+    wifi = false;
+    app_ota_poll_remote_request();
+    assert(remote_pending && !s_requests->count);
+    wifi = true;
+    assert(app_ota_try_begin_operation());
+    app_ota_poll_remote_request();
+    assert(remote_pending && !s_requests->count);
+    app_ota_end_operation();
+    app_ota_poll_remote_request();
+    assert(!remote_pending && s_requests->count == 1);
+    app_ota_poll_remote_request();
+    assert(s_requests->count == 1);
+    assert(!requests && !begins); /* A kérés nem végzi el az OTA-t. */
     assert(app_ota_request_auto_update() == ESP_ERR_INVALID_STATE);
     assert(ota_worker_step() && restarts == 1);
     assert(app_ota_try_begin_operation());

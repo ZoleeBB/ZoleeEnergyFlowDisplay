@@ -825,18 +825,31 @@ static void template_status_front(void)
  * saját pozíciót és egyenként tetszőleges PNG-t. */
 static void template_waste_bind(bool night)
 {
-    int x=32,y=60;
-    const char *id=template_view.id;
-    const char *subtitle=NULL;
-    if(!strcmp(id,"01-live-home")) {x=32;y=53;}
-    else if(!strcmp(id,"09-solar-journey")) {x=31;y=62;subtitle="Tiszta energia. Zöldebb holnap.";}
-    else if(!strcmp(id,"10-battery-diagnostics")) {x=32;y=61;subtitle="Mért energia · SOC · kapacitásbecslés";}
-    else if(!strcmp(id,"11-electric-car")) {x=40;y=70;}
-    else if(!strcmp(id,"06-energy-orbit")) {x=40;y=41;subtitle="Energy Flow Monitor";}
-    else if(!strcmp(id,"05-calm-home")) {x=44;y=64;subtitle="Energy Flow Monitor";}
-    else if(!strcmp(id,"02-energy-paths")||!strcmp(id,"03-instruments")||
-            !strcmp(id,"04-daily-balance")||!strcmp(id,"07-energy-ledger")||
-            !strcmp(id,"08-statistics")) {x=32;y=58;subtitle="Energy Flow Monitor";}
+    int x = 32, y = 60;
+    const char *id = template_view.id;
+    const char *subtitle = NULL;
+    /* A teljes, öt ikonból álló 208×38-as sor minden gyári témán külön
+     * helyet kap. Az alcímek megmaradnak, a régi SD-csomagok is működnek. */
+    static const struct { const char *id; int x, y; } positions[] = {
+        {"01-live-home", 32, 57},
+        {"02-energy-paths", 32, 86},
+        {"03-instruments", 32, 90},
+        {"04-daily-balance", 32, 82},
+        {"05-calm-home", 138, 25},
+        {"06-energy-orbit", 40, 80},
+        {"07-energy-ledger", 32, 86},
+        {"08-statistics", 32, 59},
+        {"09-solar-journey", 31, 94},
+        {"10-battery-diagnostics", 370, 26},
+        {"11-electric-car", 40, 104},
+    };
+    for (unsigned i = 0; i < sizeof(positions) / sizeof(positions[0]); ++i)
+        if (!strcmp(id, positions[i].id))
+        {
+            x = positions[i].x;
+            y = positions[i].y;
+            break;
+        }
     const cJSON *scene=cJSON_GetObjectItem(template_view.document,night?"dark":"light");
     const cJSON *waste=cJSON_GetObjectItemCaseSensitive(scene,"waste_calendar");
     if(waste){x=tn(waste,"x",x);y=tn(waste,"y",y);subtitle=ts(waste,"replace_label");}
@@ -855,7 +868,7 @@ static void template_waste_bind(bool night)
         const char *file=ts(icons,keys[i]);
         if(file&&*file)overrides[i]=template_find_image(file,widths[i],heights[i]);
     }
-    app_waste_ui_bind(s_dash,s_screen,x,y,night,!strcmp(s_cfg.project.language,"hu"),overrides,replace,shadow);
+    app_waste_ui_bind(s_dash,s_screen,x,y,night,!strcmp(s_cfg.project.language,"hu"),false,overrides,replace,shadow);
 }
 
 /* A háttérbe rajzolt oszlopokhoz a régi SD-csomagokkal is működő
@@ -959,6 +972,23 @@ static void template_build(bool night){
     const cJSON *e;cJSON_ArrayForEach(e,cJSON_GetObjectItem(scene,"elements")){
         template_node_t *node=&template_nodes[template_node_count++];memset(node,0,sizeof(*node));node->spec=e;node->needs=template_node_needs(e);
         const char *type=ts(e,"type");int x=tn(e,"x",0),y=tn(e,"y",0),w=tn(e,"w",1),h=tn(e,"h",1);
+        /* A Nap pályán az állapotbuborék is maradjon látható a kukasor alatt.
+         * A Statisztika tömör fejlécében az alcím a Zolee név mellé kerül.
+         * Egy saját waste_calendar pozícióval rendelkező csomaghoz nem nyúlunk. */
+        if (!cJSON_GetObjectItemCaseSensitive(scene, "waste_calendar"))
+        {
+            if (!strcmp(template_view.id, "09-solar-journey") &&
+                !strcmp(type, "value") && !strcmp(ts(e, "source"), "status") && x == 40 && y == 108)
+                y = 142;
+            if (!strcmp(template_view.id, "08-statistics") &&
+                !strcmp(type, "label") && !strcmp(ts(e, "text"), "Energy Flow Monitor"))
+            {
+                x = 112;
+                y = 32;
+                w = 165;
+            }
+        }
+
         /* A gyári Energiakör régi (SD-n lévő) v7-v8-as sablonjait
          * OTA után is javítjuk; a v9 már tartalmazza az új pozíciókat. */
         if(!strcmp(template_view.id,"06-energy-orbit")&&

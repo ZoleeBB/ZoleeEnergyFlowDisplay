@@ -461,11 +461,7 @@ static void refresh(lv_timer_t *timer)
         brightness_follow(now);
     /* A Master webes „frissítések keresése" gombja ide is elér: a Slave a saját
      * kiadását tölti le, a Wi-Fi és a foglaltság ellenőrzése a közös OTA-é. */
-    if (app_slave_presence_service_take_ota_request() &&
-        app_ota_request_auto_update() != ESP_OK)
-        app_events_add(APP_EVENT_WARNING,
-                       "A Master kérésére indított frissítésellenőrzés nem indult el "
-                       "(nincs Wi-Fi, vagy másik művelet fut).");
+    if (!direct) app_ota_poll_remote_request();
     int brightness = (int)app_slave_display_brightness(&display_state, now);
     if (intercom_visible) {
         unsigned day, night;

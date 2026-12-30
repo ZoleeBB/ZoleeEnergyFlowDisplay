@@ -20,7 +20,7 @@ static struct {
     lv_obj_t *parent, *screen, *subtitle, *subtitle_shadow, *row, *images[5], *popup, *warning;
     const lv_image_dsc_t *icons[APP_WASTE_UI_ICONS];
     int x,y;
-    bool night,hu,shown,warned;
+    bool night,hu,compact,shown,warned;
     unsigned active;
     int64_t touched;
 } ui;
@@ -86,7 +86,7 @@ static void touched(lv_event_t *event)
 static void open_popup(lv_event_t *event)
 {
     (void)event;
-    if(ui.popup||!ui.shown||!ui.screen)return;
+    if(ui.compact||ui.popup||!ui.shown||!ui.screen)return;
     app_waste_display_t s;app_waste_display_get(&s);
     if(!s.enabled||!s.visible)return;
     lv_obj_update_layout(ui.screen);
@@ -170,10 +170,10 @@ static void open_popup(lv_event_t *event)
     }
 }
 
-void app_waste_ui_bind(lv_obj_t *parent,lv_obj_t *screen,int x,int y,bool night,bool hu,
+void app_waste_ui_bind(lv_obj_t *parent,lv_obj_t *screen,int x,int y,bool night,bool hu,bool compact,
                        const lv_image_dsc_t *const overrides[APP_WASTE_UI_ICONS],lv_obj_t *subtitle,lv_obj_t *subtitle_shadow)
 {
-    ui.parent=parent;ui.screen=screen;ui.x=x;ui.y=y;ui.night=night;ui.hu=hu;ui.subtitle=subtitle;ui.subtitle_shadow=subtitle_shadow;
+    ui.parent=parent;ui.screen=screen;ui.x=x;ui.y=y;ui.night=night;ui.hu=hu;ui.compact=compact;ui.subtitle=subtitle;ui.subtitle_shadow=subtitle_shadow;
     for(unsigned i=0;i<APP_WASTE_UI_ICONS;i++)ui.icons[i]=overrides&&overrides[i]?overrides[i]:defaults[i];
     if(overrides&&overrides[0]&&!overrides[1])ui.icons[1]=overrides[0];
     ui.active=UINT32_MAX;
@@ -182,7 +182,7 @@ void app_waste_ui_update(bool allowed)
 {
     if(!ui.parent)return;
     app_waste_display_t s;app_waste_display_get(&s);
-    bool show=allowed&&s.enabled&&s.visible;
+    bool show=allowed&&s.enabled&&s.visible&&(!ui.compact||s.summary.active);
     if(ui.popup&&(!show||now_us()-ui.touched>=30000000))app_waste_ui_close();
     if(!show){
         if(ui.row){lv_obj_delete(ui.row);ui.row=NULL;ui.warning=NULL;memset(ui.images,0,sizeof ui.images);}
@@ -192,8 +192,14 @@ void app_waste_ui_update(bool allowed)
     }
     if(!ui.row){
         ui.row=shape(ui.parent,ui.x,ui.y,208,38,0,LV_OPA_TRANSP);
-        lv_obj_add_flag(ui.row,LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(ui.row,open_popup,LV_EVENT_CLICKED,NULL);
+        /* A kis Slave csak jelzést ad, nem nyit részletes ablakot. */
+        if (!ui.compact)
+        {
+            lv_obj_add_flag(ui.row,LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_event_cb(ui.row,open_popup,LV_EVENT_CLICKED,NULL);
+        }
+        else
+            lv_obj_remove_flag(ui.row,LV_OBJ_FLAG_CLICKABLE);
         for(unsigned i=0;i<5;i++)ui.images[i]=lv_image_create(ui.row);
         if(ui.subtitle)lv_obj_add_flag(ui.subtitle,LV_OBJ_FLAG_HIDDEN);
         if(ui.subtitle_shadow)lv_obj_add_flag(ui.subtitle_shadow,LV_OBJ_FLAG_HIDDEN);
@@ -203,7 +209,7 @@ void app_waste_ui_update(bool allowed)
         lv_obj_add_flag(ui.warning,LV_OBJ_FLAG_HIDDEN);
         ui.warned=false;ui.shown=true;ui.active=UINT32_MAX;
     }
-    bool warning=s.stale||!s.summary.today_known||!s.summary.tomorrow_known;
+    bool warning=!ui.compact&&(s.stale||!s.summary.today_known||!s.summary.tomorrow_known);
     if(ui.warned!=warning || ui.active!=s.summary.active){
         ui.warned=warning;
         if(warning){

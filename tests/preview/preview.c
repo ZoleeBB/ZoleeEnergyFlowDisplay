@@ -386,22 +386,44 @@ static __attribute__((noinline)) void test_waste_overlay(void)
     unsigned screen_children=lv_obj_get_child_count(s_screen);
     app_waste_display_t waste={.enabled=true,.visible=true,.summary={.today=20261231,
         .today_known=true,.tomorrow_known=true,.window_complete=true,
-        .active=APP_WASTE_MIXED|APP_WASTE_TREE,.count=1,
-        .events={{20270101,APP_WASTE_MIXED|APP_WASTE_TREE}}}};
+        .active=APP_WASTE_ALL,.count=1,
+        .events={{20270101,APP_WASTE_ALL}}}};
     app_waste_display_name(waste.town,"Gödöllő");
     app_waste_display_publish(&waste);app_waste_ui_update(true);lv_obj_update_layout(s_dash);
     assert(lv_obj_get_child_count(s_dash)==children+1);
     lv_obj_t *row=lv_obj_get_child(s_dash,-1);
-    assert(lv_obj_get_y(row)>=0 && lv_obj_get_y(row)<100);
+    lv_area_t area;
+    lv_obj_get_coords(row, &area);
+    assert(area.x1 >= 0 && area.y1 >= 0 && area.x2 < W && area.y2 < H);
+    assert(lv_area_get_width(&area) == 208 && lv_area_get_height(&area) == 38);
+    assert(lv_obj_get_y(row) < 150);
     assert(lv_image_get_src(lv_obj_get_child(row,0))==&app_waste_icon_truck);
-    assert(!lv_obj_has_flag(lv_obj_get_child(row,1),LV_OBJ_FLAG_HIDDEN));
-    assert(!lv_obj_has_flag(lv_obj_get_child(row,4),LV_OBJ_FLAG_HIDDEN));
+    for (unsigned i = 1; i <= 4; ++i)
+        assert(!lv_obj_has_flag(lv_obj_get_child(row,i), LV_OBJ_FLAG_HIDDEN));
+    unsigned invalidations = 0;
+    lv_display_t *disp = lv_obj_get_display(s_dash);
+    lv_display_add_event_cb(disp, count_invalidations, LV_EVENT_INVALIDATE_AREA, &invalidations);
+    app_waste_ui_update(true);
+    assert(invalidations == 0);
+    lv_display_remove_event_cb_with_user_data(disp, count_invalidations, &invalidations);
+    if (getenv("ZOLEE_WASTE_PREVIEWS")) {
+        char file[96];
+        snprintf(file, sizeof(file), "waste-active-%s-%s", template_is_active() ? template_view.id : "builtin",
+                 s_last_night ? "dark" : "light");
+        save_frame(file);
+    }
     lv_obj_send_event(row,LV_EVENT_CLICKED,NULL);
     assert(lv_obj_get_child_count(s_screen)==screen_children+1);
     app_waste_ui_close();
     assert(lv_obj_get_child_count(s_screen)==screen_children);
     waste.summary.active=0;app_waste_display_publish(&waste);app_waste_ui_update(true);
     assert(lv_image_get_src(lv_obj_get_child(row,0))==&app_waste_icon_inactive);
+    if (getenv("ZOLEE_WASTE_PREVIEWS")) {
+        char file[96];
+        snprintf(file, sizeof(file), "waste-inactive-%s-%s", template_is_active() ? template_view.id : "builtin",
+                 s_last_night ? "dark" : "light");
+        save_frame(file);
+    }
     app_waste_display_clear();app_waste_ui_update(true);
     assert(lv_obj_get_child_count(s_dash)==children);
 }
@@ -630,9 +652,9 @@ static void test_solar_status(const app_energy_sample_t *original)
         assert(lv_obj_get_style_text_font(status->obj, 0) == APP_FONT_28);
         assert(lv_color_eq(lv_obj_get_style_text_color(status->detail, 0), c(0xFFFFFF)));
         lv_obj_update_layout(s_dash);
-        assert(lv_obj_get_x(status->obj) == 40 && lv_obj_get_y(status->obj) == 108);
-        assert(lv_obj_get_x(status->detail) == 41 && lv_obj_get_y(status->detail) == 109);
-        assert(lv_obj_get_x(status->bubble) == 28 && lv_obj_get_y(status->bubble) == 100);
+        assert(lv_obj_get_x(status->obj) == 40 && lv_obj_get_y(status->obj) == 142);
+        assert(lv_obj_get_x(status->detail) == 41 && lv_obj_get_y(status->detail) == 143);
+        assert(lv_obj_get_x(status->bubble) == 28 && lv_obj_get_y(status->bubble) == 134);
         assert(lv_obj_get_height(status->bubble) == 52);
         assert(!lv_obj_has_flag(status->bubble, LV_OBJ_FLAG_CLICKABLE));
         lv_point_t size;
@@ -3119,6 +3141,7 @@ static void assert_boot_stage(app_boot_stage_t stage, const char *heading)
     lv_obj_update_layout(s_screen);
     lv_area_t area;
     lv_obj_get_coords(logo, &area);
+    assert(app_img_boot_logo.header.w == 528 && app_img_boot_logo.header.h == 320);
     assert(lv_area_get_width(&area) == app_img_boot_logo.header.w);
     assert(lv_area_get_height(&area) == app_img_boot_logo.header.h);
     assert(area.x2 == W - 35 && area.y2 == H - 29);
@@ -4009,11 +4032,14 @@ int main(void)
     render_runtime(rt,sample,true,46000000);assert(s_view==VIEW_DASHBOARD && !loxone_display_is_held());
     /* Nehéz háttérművelet alatt statikus üzenet; ismételt hívás nem épít újra,
      * a művelet után a megszokott nézet magától visszatér. */
-    busy_screen();assert(s_view==VIEW_BUSY && s_busy_refreshes==0);
+    busy_screen();assert(s_view==VIEW_BUSY);
     lv_obj_t *busy_root=s_screen;
-    /* A további körök nem építenek újra, csak a három panelpuffert töltik fel. */
+    unsigned busy_invalidations = 0;
+    lv_display_add_event_cb(display, count_invalidations, LV_EVENT_INVALIDATE_AREA, &busy_invalidations);
+    /* A koherens részleges adapter mellett nincs ismételt teljes rajzolás. */
     for(unsigned i=1;i<=6;i++){busy_screen();assert(s_view==VIEW_BUSY && s_screen==busy_root);}
-    assert(s_busy_refreshes==4);
+    assert(busy_invalidations == 0);
+    lv_display_remove_event_cb_with_user_data(display, count_invalidations, &busy_invalidations);
     render_runtime(rt,sample,true,31000000);assert(s_view==VIEW_DASHBOARD);
     puts("PASS: Loxone setup, silent 10s frozen dashboard, timeout, reconnect and dashboard recovery");
     clear();

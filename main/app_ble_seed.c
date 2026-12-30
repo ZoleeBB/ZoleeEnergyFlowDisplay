@@ -704,16 +704,14 @@ esp_err_t app_ble_seed_start(const app_config_t *cfg)
         return ESP_OK;
     if (s_started)
         return ESP_ERR_INVALID_STATE;
-    if (cfg->data_recept_mode == APP_DATA_SLAVE || cfg->data_recept_mode == APP_DATA_LOXONE ||
-        cfg->data_recept_mode == APP_DATA_INVERTER)
-    {
-        #ifdef APP_INTERCOM_DISTRIBUTED
-        if (cfg->data_recept_mode == APP_DATA_LOXONE) app_intercom_control_init(cfg);
-        #endif
-        esp_err_t presence_error = app_slave_presence_service_init(cfg->data_recept_mode != APP_DATA_SLAVE);
-        if (presence_error != ESP_OK)
-            app_events_add(APP_EVENT_WARNING, "Slave jelenlétprofil nem indult; sötétítés kikapcsolva.");
-    }
+    /* A párosított kijelzők OTA- és hulladéknaptár-beállításai minden
+     * seed módban elérhetők; a jelenlétvezérlés ettől még nem lesz aktív. */
+#ifdef APP_INTERCOM_DISTRIBUTED
+    if (cfg->data_recept_mode == APP_DATA_LOXONE) app_intercom_control_init(cfg);
+#endif
+    esp_err_t presence_error = app_slave_presence_service_init(cfg->data_recept_mode != APP_DATA_SLAVE);
+    if (presence_error != ESP_OK)
+        app_events_add(APP_EVENT_WARNING, "Slave jelenlétprofil nem indult; sötétítés kikapcsolva.");
     s_config = *cfg;
     if (slave_mode())
         slave_reset();

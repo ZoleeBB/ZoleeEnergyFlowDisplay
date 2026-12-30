@@ -106,10 +106,11 @@ el. Ez a 3.3.3-ig meglévő hiba gyökere: a Slave próbálta helyben kitalálni
 jelent a „nincs érvényes minta”, és a legrosszabb irányba tippelt.
 
 A frissítéskérés **szintjel**: a Master a webes „frissítések keresése" gomb után
-60 másodpercig küldi, a Slave pedig a felfutó élre indít egyetlen ellenőrzést a
-saját kiadására (`ZoleeEnergyFlowDisplay-slave-4b-<tag>-ota.bin`). Ismételt
-olvasás, visszajátszás és a kapcsolat újraépülése nem indít újabb letöltést; a
-Wi-Fi és a futó művelet ellenőrzése a közös OTA-modulé. A napváltáskor induló
+60 másodpercig küldi, a 10,1″-es és a 4B Slave pedig a felfutó élre indít
+egy ellenőrzést a saját hardverének megfelelő kiadására. Ismételt olvasás
+azonos kapcsolaton nem indít új letöltést. A Wi-Fi és a futó művelet
+ellenőrzése a közös OTA-modulé: a fogadott kérés legfeljebb 60 másodpercig
+várhat, ha átmenetileg még nem indítható. A napváltáskor induló
 automatikus ellenőrzést a Slave eddig is magától futtatta. A kliens minden hibát
 atomikusan utasít el; hibás csomag nem frissíti a lease-t.
 

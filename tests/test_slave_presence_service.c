@@ -200,6 +200,19 @@ static void server_tests(void)
     s_config.data_recept_mode = APP_DATA_HTTP;
     out.length = 0;
     assert(read_presence(7, 1006, &ctx, NULL) == 0 && out.data[3] == 0);
+    /* A kézi OTA hitelesített, azonos szintjel minden seed módban. */
+    app_slave_presence_service_request_ota();
+    for (unsigned mode = 0; mode < 4; ++mode) {
+        const app_data_mode_t modes[] = {APP_DATA_HTTP, APP_DATA_MQTT, APP_DATA_LOXONE, APP_DATA_INVERTER};
+        s_config.data_recept_mode = modes[mode];
+        out.length = 0;
+        assert(read_presence(7, 1006, &ctx, NULL) == 0 && (out.data[3] & 32));
+        out.length = 0;
+        assert(read_presence(8, 1006, &ctx, NULL) == 0 && (out.data[3] & 32));
+    }
+    now_us += PRESENCE_OTA_REQUEST_US;
+    out.length = 0;
+    assert(read_presence(7, 1006, &ctx, NULL) == 0 && !(out.data[3] & 32));
     now_us = 0;
 }
 
@@ -438,6 +451,21 @@ int main(void)
     app_slave_presence_service_apply(&display, 30000000);
     assert(app_slave_display_brightness(&display, 31000000) == 17);
     assert(display.last_now_us == 31000000);
+    /* Ismételt olvasás nem indít kétszer, a későn kiszolgált kérés elévül. */
+    now_us += 1000000;
+    assert(app_slave_presence_encode(&peer, 3, true, true, now_us, packet));
+    assert(app_slave_presence_service_receive(packet, sizeof(packet), true));
+    assert(app_slave_presence_service_take_ota_request());
+    assert(!app_slave_presence_service_take_ota_request());
+    assert(app_slave_presence_encode(&peer, 4, true, true, now_us, packet));
+    assert(app_slave_presence_service_receive(packet, sizeof(packet), true));
+    assert(!app_slave_presence_service_take_ota_request());
+    assert(app_slave_presence_encode(&peer, 5, true, false, now_us, packet));
+    assert(app_slave_presence_service_receive(packet, sizeof(packet), true));
+    assert(app_slave_presence_encode(&peer, 6, true, true, now_us, packet));
+    assert(app_slave_presence_service_receive(packet, sizeof(packet), true));
+    now_us += PRESENCE_OTA_REQUEST_US;
+    assert(!app_slave_presence_service_take_ota_request());
     printf("PASS: actual presence NVS worker, canonical %u-byte CRC blob, coalescing, "
            "auth receiver, commit/OOM/corruption, reboot, no flash per activity\n", (unsigned)PRESENCE_STORE_SIZE);
     return 0;

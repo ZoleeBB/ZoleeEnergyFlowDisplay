@@ -57,7 +57,12 @@ static void slave_presence_poll(int64_t now)
          * már nem adhat át régi jelenlétet. Az energia notify tovább élhet. */
         return;
     }
-    if (s_profile_reading || s_profile_waiting || slave_stats_busy() ||
+    if (s_profile_reading || s_profile_waiting ||
+#ifdef APP_INTERCOM_SLAVE
+        slave_stats_transport_busy() ||
+#else
+        slave_stats_busy() ||
+#endif
         now < s_presence_next_read)
         return;
     if (++s_presence_request == 0)

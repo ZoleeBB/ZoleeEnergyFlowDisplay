@@ -38,6 +38,8 @@ void app_ota_end_background_https(void);
 /* Ugyanazon GitHub-ellenőrzés azonnali, aszinkron indítása; az éjszakai
  * kapcsolót nem módosítja, kikapcsolt automatikánál is tesztelhető. */
 esp_err_t app_ota_request_auto_update(void);
+/* Mindkét Slave ezt hívja; a foglaltság/Wi-Fi átmeneti hiánya nem fogyasztja el a kérést. */
+void app_ota_poll_remote_request(void);
 
 /* Egy opcionális, korlátos háttérmunka a meglévő OTA-vermen. Az azonos
  * várakozó run/argument pár összevonódik; a callback futása közbeni új

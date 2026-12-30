@@ -32,6 +32,7 @@ static uint32_t s_presence_source_revision;
  * felfutó élre indít egy ellenőrzést, az ismételt olvasás nem indít újat. */
 #define PRESENCE_OTA_REQUEST_US INT64_C(60000000)
 static int64_t s_presence_ota_until_us;
+static int64_t s_presence_ota_pending_until_us;
 static app_slave_presence_snapshot_t s_presence_state;
 static app_slave_presence_receiver_t s_presence_receiver;
 
@@ -245,6 +246,8 @@ esp_err_t app_slave_presence_service_init(bool master)
     s_presence_online = false;
     s_presence_online_us = 0;
     s_presence_source_revision = 0;
+    s_presence_ota_until_us = 0;
+    s_presence_ota_pending_until_us = 0;
     s_presence_mutex = mutex;
     s_presence_queue = queue;
     if (master && app_task_create_lp(presence_save_task, "presence_nvs", 4096, NULL, 3, NULL) != pdPASS)
@@ -447,8 +450,12 @@ bool app_slave_presence_service_receive(const uint8_t *data, size_t size, bool a
     if (!service_lock(false))
         return false;
     /* Az időt a zár után vesszük: közben már lefuthatott egy újabb UI-tick. */
+    int64_t now = esp_timer_get_time();
+    bool pending = s_presence_receiver.ota_check_pending;
     bool ok = app_slave_presence_receive(&s_presence_receiver, data, size,
-                                         authenticated, esp_timer_get_time());
+                                         authenticated, now);
+    if (ok && !pending && s_presence_receiver.ota_check_pending)
+        s_presence_ota_pending_until_us = now + PRESENCE_OTA_REQUEST_US;
     xSemaphoreGive(s_presence_mutex);
     return ok;
 }
@@ -475,6 +482,16 @@ void app_slave_presence_service_request_ota(void)
         return;
     s_presence_ota_until_us = esp_timer_get_time() + PRESENCE_OTA_REQUEST_US;
     xSemaphoreGive(s_presence_mutex);
+    app_events_add(APP_EVENT_INFO, "Kézi OTA-kérés: továbbítva a párosított Slave-ek jelenlétcsatornáján.");
+}
+
+bool app_slave_presence_service_ota_requested(void)
+{
+    if (!service_lock(true))
+        return false;
+    bool pending = s_presence_ota_until_us && esp_timer_get_time() < s_presence_ota_until_us;
+    xSemaphoreGive(s_presence_mutex);
+    return pending;
 }
 
 bool app_slave_presence_service_take_ota_request(void)
@@ -482,7 +499,8 @@ bool app_slave_presence_service_take_ota_request(void)
     if (!atomic_load(&s_presence_ready) || s_presence_master ||
         xSemaphoreTake(s_presence_mutex, 0) != pdTRUE)
         return false;
-    bool pending = s_presence_receiver.ota_check_pending;
+    bool pending = s_presence_receiver.ota_check_pending &&
+                   esp_timer_get_time() < s_presence_ota_pending_until_us;
     s_presence_receiver.ota_check_pending = false;
     xSemaphoreGive(s_presence_mutex);
     return pending;

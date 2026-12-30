@@ -76,9 +76,13 @@ Az eredeti nagy látványterv nincs a repóban; az importáló
 A központi alapikonokhoz nincs PNG-dekódolás és SD-olvasás.
 
 Az összes gyári energiatémához és a beépített Rendszer témához van közös
-megjelenítőréteg. Egyes fejlécben a dekoratív alcím helyét veszi át a
-jelzés; kikapcsoláskor visszatér az alcím. Új egyéni témán az
-alaphelyzet x=32, y=60. A témacsomag szerkesztésekor a `template.json`
+megjelenítőréteg. A gyári nézeteken a teljes, 208×38 pixeles, akár öt ikonos
+sor témánként külön ellenőrzött helyet kap, így az alcím is olvasható marad.
+A Nap pálya témán a jelzés közvetlenül a „Tiszta energia. Zöldebb holnap.”
+felirat alá kerül, a rendkívüli hálózati állapot buborékja alább jelenik meg.
+A beépített Rendszer fejlécében a programnév egy sorba kerül, hogy alatta a
+jelzés, a projektcím, az időjárás és a postaláda egyidejűleg is elférjen.
+Új egyéni témán az alaphelyzet x=32, y=60. A témacsomag szerkesztésekor a `template.json`
 `light` és/vagy `dark` jelenetében opcionális:
 
 ```json
@@ -101,7 +105,12 @@ A fájlok a téma ZIP-jében legyenek. A meglévő 32 képes/nyers változatos
 korlát továbbra is érvényes; az ikonokhoz a meglévő nyers RGB565A8
 segédfájl-kezelés készíti elő a használt méretet, ha van kapacitás.
 A webes sablonkezelő ellenőrzi a manifestet és a hivatkozott fájlokat.
-A Rendszer és a 4B saját UI-ja a központi képeket használja.
+A Rendszer és a 4B saját UI-ja a központi képeket használja. A 10,1″-es
+Master és Slave továbbra is kattintható jelzést és részletes ablakot kap.
+A 720×720-as 4B Slave csak akkor jeleníti meg a kukásautót és az érintett
+típusokat, amikor a Master szerint aktív a szállítási időablak (előző nap
+éjféltől a szállítás napján beállított időpontig). Nincs inaktív ikon vagy
+részletes ablak; az adott Slave láthatósági kapcsolója továbbra is érvényes.
 
 ## Műszaki modulok és ellenőrzés
 
@@ -115,7 +124,9 @@ A Rendszer és a 4B saját UI-ja a központi képeket használja.
   állapot, csak a kiválasztott hely és a tömör megjelenítési adatok.
   A Slave 30 s-onként ellenőrzi; nincs szolgáltatói internetkapcsolata.
   Kapcsolatvesztéskor a pillanatkép törlődik; a Master offline cache-e ettől
-  függetlenül megmarad. A 4B kaputelefon és többi BLE-kérés elsőbbsége megmarad.
+  függetlenül megmarad. A 4B-n a kaputelefon elsőbbsége megmarad, de a
+  rövid jelenlét/OTA és hulladéknaptár-olvasás nem vár egy teljes lapozott
+  statisztikaátvitel végére: a szabad ATT-továbbítási ablakban sorra kerül.
 - `app_waste_ui.c`, `app_waste_assets.c`: közös statikus megjelenítés,
   csak bekapcsolt funkciónál aktív widgetek; részletes ablak csak érintésre.
 - `app_waste_web.inc`, `assets/web/waste.js`: hitelesített webes

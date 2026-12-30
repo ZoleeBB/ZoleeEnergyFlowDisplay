@@ -44,7 +44,7 @@ const lv_image_dsc_t app_img_boot_logo = {
     .header = {
         .magic = LV_IMAGE_HEADER_MAGIC,
         .cf = LV_COLOR_FORMAT_RAW_ALPHA,
-        .w = 176, .h = 107, .stride = 0,
+        .w = 528, .h = 320, .stride = 0,
     },
     .data_size = APP_PNG_BOOT_LOGO_SIZE,
     .data = _binary_boot_logo_png_start,
